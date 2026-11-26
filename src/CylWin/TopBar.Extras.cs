@@ -255,7 +255,9 @@ public partial class TopBar
             _calSetup.Children.Add(Soft("1. Abra o Google Agenda no navegador e vá em Configurações (engrenagem).\n" +
                                         "2. Na esquerda, clique na sua agenda e desça até \"Integrar agenda\".\n" +
                                         "3. Copie o \"Endereço secreto no formato iCal\" e clique em \"Colar link\" aqui.\n" +
-                                        "Não compartilhe esse link: ele dá acesso de leitura à agenda.", 11));
+                                        "Agenda de outra pessoa, sem endereço secreto: copie o \"ID da agenda\" ou o \"URL público\" " +
+                                        "(só funciona se a agenda for pública).\n" +
+                                        "Não compartilhe o endereço secreto: ele dá acesso de leitura à agenda.", 11));
 
         // login com a conta: opção secundária, só se o google-client.json existir
         if (GoogleCalendar.HasClient)
@@ -271,6 +273,7 @@ public partial class TopBar
     {
         string text = "";
         try { text = Clipboard.ContainsText() ? Clipboard.GetText().Trim() : ""; } catch { }
+        text = FromGoogleCalendarId(text);
 
         bool looksOk = (text.StartsWith("https://") || text.StartsWith("webcal://"))
                        && text.Split('?')[0].EndsWith(".ics", StringComparison.OrdinalIgnoreCase);
@@ -296,6 +299,24 @@ public partial class TopBar
             await RefreshAgendaAsync(force: true);
         }
         if (_cal?.Popup.IsOpen == true) ShowMonth(_calMonthShown); else ShowAgendaSetup();
+    }
+
+    /// <summary>
+    /// Agenda de outra pessoa (sem o link secreto): aceita o "ID da agenda" ou o "URL público"
+    /// (embed?src=...) e monta o link iCal público. Só funciona se a agenda for pública.
+    /// </summary>
+    private static string FromGoogleCalendarId(string text)
+    {
+        string? id = null;
+        if (text.Contains("calendar.google.com/calendar/embed", StringComparison.OrdinalIgnoreCase))
+        {
+            int i = text.IndexOf("src=", StringComparison.OrdinalIgnoreCase);
+            if (i >= 0) id = Uri.UnescapeDataString(text[(i + 4)..].Split('&')[0]);
+        }
+        else if (!text.Contains("://") && !text.Contains(' ') && text.Contains('@'))
+            id = text;
+        return id is null ? text
+            : $"https://calendar.google.com/calendar/ical/{Uri.EscapeDataString(id)}/public/basic.ics";
     }
 
     /// <summary>Só o começo do link (o resto é o segredo).</summary>

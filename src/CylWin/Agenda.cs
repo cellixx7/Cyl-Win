@@ -38,7 +38,11 @@ public sealed class Agenda
             return (IcsParser.Parse(ics, DateTime.Today.AddDays(-30), DateTime.Today.AddDays(90)).Count, null);
         }
         catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized)
-        { return (0, "O Google recusou o link. Copie o endereço SECRETO de novo."); }
+        {
+            return (0, url.Contains("/public/")
+                ? "Essa agenda não é pública. Peça ao dono para torná-la pública ou te dar acesso de gerenciar."
+                : "O Google recusou o link. Copie o endereço SECRETO de novo.");
+        }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         { return (0, "Sem internet agora. Tente de novo."); }
         catch { return (0, "Não consegui ler esse link."); }
