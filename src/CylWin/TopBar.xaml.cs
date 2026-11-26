@@ -77,7 +77,8 @@ public partial class TopBar : Window
             Tick();
             _mouseTimer.Start();
             _clockTimer.Start();
-            _leftAt = DateTime.Now; // começa visível e some sozinha se o mouse não estiver nela
+            // começa visível por 3 s (para dar para ver que abriu) e depois some se o mouse não estiver nela
+            _leftAt = DateTime.Now.AddMilliseconds(3000 - HideDelayMs);
 
             _media = new SpotifyMedia();
             _media.Changed += () => Dispatcher.BeginInvoke(UpdatePlayer);
@@ -142,6 +143,13 @@ public partial class TopBar : Window
 
         if (_leftAt == DateTime.MaxValue) _leftAt = DateTime.Now;
         else if ((DateTime.Now - _leftAt).TotalMilliseconds > HideDelayMs) SlideTo(false);
+    }
+
+    /// <summary>Mostra a barra por 3 s (usado quando o .exe é aberto de novo).</summary>
+    public void ShowForAWhile()
+    {
+        if (!_shown) SlideTo(true);
+        _leftAt = DateTime.Now.AddMilliseconds(3000 - HideDelayMs);
     }
 
     private void SlideTo(bool show)
