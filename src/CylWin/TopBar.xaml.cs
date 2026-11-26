@@ -63,6 +63,12 @@ public partial class TopBar : Window
             Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
             Top = ShownTop;
             _audio = new AudioCore(); // leve: só o ícone de som usa no começo
+            Config.EnsureFile();
+            SetPinned(Config.Pinned, save: false);
+            // a agenda só roda em segundo plano se o usuário colou um link do Google Agenda
+            if (Config.GoogleIcsUrls.Count > 0) { _agenda = new Agenda(); _ = RefreshAgendaAsync(); }
+            _notifs = new WinNotifications();
+            _ = UpdateBellAsync();
             Tick();
             _mouseTimer.Start();
             _clockTimer.Start();
@@ -184,6 +190,14 @@ public partial class TopBar : Window
 
         // só mede o hardware quando o modal está aberto: o Cyl Win fica leve
         if (PcPopup.IsOpen) RefreshStats();
+
+        if (_cal?.Popup.IsOpen == true) UpdateCalendarClock();
+        if (_ticks % 15 == 0) _ = UpdateBellAsync();
+        if (_agenda is not null && _ticks % 60 == 0) _ = RefreshAgendaAsync();
+        UpdateEventHighlight();
+
+        // acerta o próximo tique para logo depois da virada do segundo (os segundos não "pulam")
+        _clockTimer.Interval = TimeSpan.FromMilliseconds(1000 - DateTime.Now.Millisecond + 15);
     }
 
     private void OpenPcPopup()
@@ -556,12 +570,22 @@ public partial class TopBar : Window
     private void PcButton_Click(object sender, RoutedEventArgs e) => Run("taskmgr.exe");
     private void Net_Click(object sender, RoutedEventArgs e) => Run("ms-settings:network-status");
     private void Volume_Click(object sender, RoutedEventArgs e) => OpenMixer();
-    private void Notifications_Click(object sender, RoutedEventArgs e) => Run("ms-actioncenter:");
-    private void Clock_Click(object sender, RoutedEventArgs e) => Run("outlookcal:");
+    private void Notifications_Click(object sender, RoutedEventArgs e) => OpenNotifications();
+    private void Clock_Click(object sender, RoutedEventArgs e) => OpenCalendar();
 
-    private void Pin_Click(object sender, RoutedEventArgs e)
+    private void Pin_Click(object sender, RoutedEventArgs e) => SetPinned(PinItem.IsChecked, save: true);
+    private void PinButton_Click(object sender, RoutedEventArgs e) => SetPinned(!_pinned, save: true);
+
+    /// <summary>Fixa ou solta a barra; o botão de alfinete e o menu ficam iguais e o estado vai pro config.json.</summary>
+    private void SetPinned(bool pinned, bool save)
     {
-        _pinned = PinItem.IsChecked;
+        _pinned = pinned;
+        PinItem.IsChecked = pinned;
+        PinIcon.Text = pinned ? "" : "";
+        PinIcon.Opacity = pinned ? 1 : 0.55;
+        PinIcon.Foreground = (Brush)FindResource(pinned ? "Accent" : "Ink");
+        PinButton.ToolTip = pinned ? "Barra fixa (clique para soltar)" : "Fixar a barra";
+        if (save) Config.Pinned = pinned;
         if (_pinned && !_shown) SlideTo(true);
     }
 

@@ -1,18 +1,33 @@
 # Cyl Win (o app)
 
-Versão atual: **0.3**
+Versão atual: **0.4**
 
 O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do zero em C# (.NET 8 + WPF), sem depender de apps de terceiros.
 
-## O que a versão 0.3 faz
+## O que a versão 0.4 faz
 
 - **Barra de vidro no topo**, centralizada, que fica escondida e desce quando o mouse encosta na borda de cima.
 - **Botão "Cyl"**: passando o mouse abre o modal do PC com CPU, temperatura, GPU, RAM, discos C: e D: (espaço livre e barra de ocupação) e tempo ligado. Clicando abre o Gerenciador de Tarefas.
 - **Miniplayer do Spotify**, ao lado de "Cyl": capa, música · artista e os botões anterior, tocar/pausar e próxima. Só aparece com o Spotify aberto. Clicando na música abre o Spotify. Usa os controles de mídia do próprio Windows, por eventos (não fica consultando).
 - **Volume**: passando o mouse no ícone de som abre o volume geral (0 a 100%, com botão de mudo). A rodinha do mouse em cima do ícone também muda o volume. O ícone mostra o nível e o mudo.
 - **Mixer**: clicando no ícone de som abre o mixer próprio, com o volume geral e uma linha por app que tem som (ícone, nome, mudo e volume). Não abre mais o mixer do Windows.
-- **Rede, notificações e relógio** na direita. O sino ainda abre a Central de Ações do Windows.
-- Botão direito na barra: **Fixar barra** (não esconder) e **Sair**.
+- **Calendário**: clicando na data/hora abre a hora com segundos, a data por extenso e o mês (segunda a domingo, hoje em destaque, setas e "Hoje"). Clicando num dia, os eventos dele aparecem embaixo.
+- **Google Agenda (só leitura)**: com o link iCal configurado, os dias com evento ganham um pontinho, aparecem os eventos do dia e os próximos (hoje e amanhã). 10 minutos antes de um evento a hora da barra fica âmbar. A agenda é baixada a cada 15 min e fica guardada para funcionar sem internet.
+- **Notificações**: clicando no sino abre a lista das notificações da Central de Ações (ícone, app, título e há quanto tempo). Clicando numa, ela abre o texto completo com **Abrir** (abre o app) e **Dispensar**. Tem **Limpar** e o atalho para as configurações de notificação. O sino mostra quantas há.
+- **Alfinete** na direita: fixa a barra (não esconde). Fica lembrado entre aberturas. Também está no botão direito da barra, junto com **Sair**.
+
+### Como ligar o Google Agenda
+
+1. Abra o Google Agenda no navegador e vá em **Configurações** (engrenagem).
+2. Na esquerda, em "Configurações das minhas agendas", clique na sua agenda.
+3. Desça até **Integrar agenda** e copie o **Endereço secreto no formato iCal** (termina em `basic.ics`).
+4. No calendário do Cyl Win clique em **Configurar** (abre o `%APPDATA%\CylWin\config.json`) e cole o link entre as aspas:
+   ```json
+   { "pinned": false, "googleIcsUrls": ["https://calendar.google.com/calendar/ical/.../basic.ics"] }
+   ```
+5. Salve e clique em **Atualizar**. Dá para colocar mais de uma agenda na lista.
+
+O endereço secreto dá acesso de leitura à sua agenda para quem tiver ele: não compartilhe. Criar ou editar eventos pelo Cyl Win precisaria de login com o Google (OAuth); fica para outra etapa.
 
 ## Leve de propósito
 
@@ -69,6 +84,10 @@ Crie um atalho para o `CylWin.exe` em `shell:startup` (Win+R → `shell:startup`
 | `SystemStats.cs` | Lê CPU, GPU, RAM, discos e temperatura |
 | `AmdSensors.cs` | Temperatura da CPU e uso da GPU pelo driver de vídeo da AMD (ADL) |
 | `AudioCore.cs` | Volume geral e por app pelo Core Audio do Windows |
+| `TopBar.Extras.cs` | Popups do calendário/agenda e das notificações |
+| `Agenda.cs` | Baixa e lê a agenda .ics (Google Agenda), com repetições e cache |
+| `WinNotifications.cs` | Lê, abre e dispensa as notificações da Central de Ações |
+| `Config.cs` | Preferências em `%APPDATA%\CylWin\config.json` |
 | `SpotifyMedia.cs` | Música, capa e controles do Spotify pelos controles de mídia do Windows |
 | `Native.cs` | Chamadas Win32: vidro, cantos arredondados, mouse, memória, ícones |
 | `App.xaml` | Cores e estilos do Cyl Win (inclui o slider de volume) |
