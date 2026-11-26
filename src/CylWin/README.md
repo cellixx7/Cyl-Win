@@ -1,6 +1,6 @@
 # Cyl Win (o app)
 
-Versão atual: **0.6**
+Versão atual: **0.6.1**
 
 O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do zero em C# (.NET 8 + WPF), sem depender de apps de terceiros.
 
@@ -19,6 +19,7 @@ O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do z
 - **Brilho antes de descer**: encostando o mouse no topo, um brilho ciano fino acende e cresce por 2 s; completando, a barra desce. Tirou o mouse antes: o brilho apaga e nada acontece. Ajuste em `revealDelayMs` no config.json (0 = desce na hora). Abrir o .exe de novo mostra a barra na hora.
 - **Tela cheia**: com um jogo ou vídeo em tela cheia na frente (exclusivo ou janela sem borda cobrindo o monitor), a barra some e não desce, mesmo fixada. Saindo da tela cheia, volta ao normal.
 - **Agenda por link e por conta**: dá para usar os links iCal (nunca expiram) e o login do Google juntos. Com login, as agendas da conta aparecem com caixinha para escolher; a que já vem por link não é baixada de novo. Se o login vencer, os eventos ficam com a última cópia, a hora fica âmbar e aparece **Entrar de novo**.
+- **Troca de versão sozinha**: `scripts\build-and-update.ps1` compila para `publish-next` e grava `update.ready` no fim. O Cyl Win aberto vê isso em até 2 s, mostra "Atualizando Cyl Win…", se fecha, copia a versão nova por cima e abre de novo com "Atualizado para x.y.z". No botão direito da barra também tem **Reiniciar Cyl Win**.
 - **Alfinete** na direita: fixa a barra (não esconde). Fica lembrado entre aberturas. Também está no botão direito da barra, junto com **Sair**.
 
 ## Ligar o Google Agenda

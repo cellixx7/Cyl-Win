@@ -14,6 +14,7 @@
       <ContextMenu>
         <MenuItem Header="Fixar barra (não esconder)" x:Name="PinItem" IsCheckable="True" Click="Pin_Click"/>
         <Separator/>
+        <MenuItem Header="Reiniciar Cyl Win" Click="Restart_Click"/>
         <MenuItem Header="Sair do Cyl Win" Click="Exit_Click"/>
       </ContextMenu>
     </Border.ContextMenu>

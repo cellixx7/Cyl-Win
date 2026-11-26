@@ -90,6 +90,8 @@ public partial class TopBar : Window
             _clockTimer.Start();
             // começa visível por 3 s (para dar para ver que abriu) e depois some se o mouse não estiver nela
             _leftAt = DateTime.Now.AddMilliseconds(3000 - HideDelayMs);
+            if (Environment.GetCommandLineArgs().Contains(SelfUpdate.UpdatedArg))
+                ShowStatus($"Atualizado para {SelfUpdate.Version}", 3);
 
             _media = new SpotifyMedia();
             _media.Changed += () => Dispatcher.BeginInvoke(UpdatePlayer);
@@ -246,6 +248,9 @@ public partial class TopBar : Window
         if (PcPopup.IsOpen) RefreshStats();
 
         if (_cal?.Popup.IsOpen == true) UpdateCalendarClock();
+        if (_ticks % 2 == 0 && !_updating && SelfUpdate.Ready()) BeginSelfUpdate();
+        if (_statusUntil != default && DateTime.Now > _statusUntil) { _statusUntil = default; DateText.Foreground = Brush("InkSoft"); }
+        else if (_statusUntil != default) DateText.Text = _statusText;
         if (_ticks % 15 == 0) _ = UpdateBellAsync();
         // bandeja: com a gaveta aberta, a cada 2 s; fechada, só os fixados, a cada 10 s
         if (_tray?.Popup.IsOpen == true ? _ticks % 2 == 0 : _ticks % 10 == 0 && TrayPinnedPanel.Children.Count + Config.TrayPinned.Count > 0)
@@ -647,6 +652,38 @@ public partial class TopBar : Window
     }
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
+
+    private void Restart_Click(object sender, RoutedEventArgs e)
+    {
+        SelfUpdate.Restart();
+        Application.Current.Shutdown();
+    }
+
+    // ---------------- atualização automática ----------------
+
+    private bool _updating;
+    private DateTime _statusUntil;
+    private string _statusText = "";
+
+    /// <summary>Um recado curto no lugar da data, por alguns segundos.</summary>
+    private void ShowStatus(string text, double seconds)
+    {
+        _statusText = text;
+        _statusUntil = DateTime.Now.AddSeconds(seconds);
+        DateText.Text = text;
+        DateText.Foreground = Brush("Accent");
+        ShowForAWhile();
+        _leftAt = DateTime.Now.AddMilliseconds(seconds * 1000 - HideDelayMs);
+    }
+
+    private async void BeginSelfUpdate()
+    {
+        _updating = true;
+        ShowStatus("Atualizando Cyl Win…", 5);
+        await Task.Delay(900);
+        try { SelfUpdate.Apply(); } catch { _updating = false; return; }
+        Application.Current.Shutdown();
+    }
 
     /// <summary>Um popup que abre no hover e fecha quando o mouse sai dele e do botão.</summary>
     private sealed class HoverPopup
