@@ -23,7 +23,26 @@ public sealed record AgendaEvent(string Title, DateTime Start, DateTime End, boo
 public sealed class Agenda
 {
     private static readonly string CachePath = Path.Combine(Config.Folder, "agenda-cache.json");
-    private static readonly TimeSpan SyncEvery = TimeSpan.FromMinutes(5);
+    // Com login, 5 min. Só com iCal, 15 min: o próprio Google só renova o link secreto de
+    // tempos em tempos, então baixar mais vezes não traz nada novo.
+    private static TimeSpan SyncEvery => GoogleCalendar.LoggedIn ? TimeSpan.FromMinutes(5) : TimeSpan.FromMinutes(15);
+
+    /// <summary>Baixa um link iCal para conferir antes de salvar. Devolve (eventos na janela, erro).</summary>
+    public static async Task<(int count, string? error)> TestIcsAsync(string url)
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            string ics = await http.GetStringAsync(url.Replace("webcal://", "https://"));
+            if (!ics.Contains("BEGIN:VCALENDAR")) return (0, "Esse link não devolveu uma agenda iCal.");
+            return (IcsParser.Parse(ics, DateTime.Today.AddDays(-30), DateTime.Today.AddDays(90)).Count, null);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized)
+        { return (0, "O Google recusou o link. Copie o endereço SECRETO de novo."); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        { return (0, "Sem internet agora. Tente de novo."); }
+        catch { return (0, "Não consegui ler esse link."); }
+    }
     private DateTime _loadedAt = DateTime.MinValue;
     private bool _loading;
 

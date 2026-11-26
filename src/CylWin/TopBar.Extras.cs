@@ -191,29 +191,118 @@ public partial class TopBar
         }
         else
         {
-            _calSetup.Children.Add(Caption("GOOGLE AGENDA"));
-            if (_loggingIn)
-                _calSetup.Children.Add(Soft("Termine o login no navegador que abriu…"));
-            else if (!GoogleCalendar.HasClient)
-                _calSetup.Children.Add(Soft("Para entrar com sua conta, falta configurar o acesso ao Google uma vez: " +
-                                            "salvar o google-client.json na pasta do Cyl Win. O passo a passo está em \"Como configurar\"."));
-            else
-                _calSetup.Children.Add(Soft("Entre com sua conta para ver seus eventos aqui."));
-
-            if (GoogleCalendar.HasClient && !_loggingIn)
-                buttons.Children.Add(TextButton("Entrar com Google", () => _ = LoginGoogleAsync()));
-            buttons.Children.Add(TextButton("Como configurar", OpenSetupHelp));
-            if (!GoogleCalendar.HasClient)
-                buttons.Children.Add(TextButton("Abrir pasta", () =>
-                {
-                    System.IO.Directory.CreateDirectory(Config.Folder);
-                    try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Config.Folder}\"") { UseShellExecute = true }); } catch { }
-                }));
-            if (Config.GoogleIcsUrls.Count > 0)
-                buttons.Children.Add(TextButton("Atualizar", () => _ = RefreshAgendaAsync(force: true)));
+            ShowIcsSetup(buttons);
+            return;
         }
         if (_agenda?.Error is { } err) _calSetup.Children.Add(Soft(err, 11));
         _calSetup.Children.Add(buttons);
+    }
+
+    // ---- agenda pelo link secreto iCal (caminho principal, sem login) ----
+
+    private string? _icsMessage;   // resultado do último "Colar link"
+    private bool _icsTesting, _icsHelpOpen;
+
+    /// <summary>
+    /// Sem login: as agendas pelo endereço secreto iCal. O link entra pelo botão "Colar link"
+    /// (lê a área de transferência), porque a barra não rouba o foco do teclado de outros apps.
+    /// </summary>
+    private void ShowIcsSetup(StackPanel buttons)
+    {
+        var urls = Config.GoogleIcsUrls;
+        _calSetup!.Children.Add(Caption("GOOGLE AGENDA"));
+
+        if (urls.Count == 0)
+            _calSetup.Children.Add(Soft("Copie o endereço secreto iCal da sua agenda e clique em \"Colar link\"."));
+
+        foreach (var url in urls)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+            var remove = TextButton("remover", () =>
+            {
+                Config.RemoveIcsUrl(url);
+                _icsMessage = null;
+                if (Config.GoogleIcsUrls.Count == 0) _agenda?.ClearCache();
+                _ = RefreshAgendaAsync(force: true);
+                ShowMonth(_calMonthShown);
+            });
+            DockPanel.SetDock(remove, Dock.Right);
+            row.Children.Add(remove);
+            row.Children.Add(new TextBlock
+            {
+                Text = MaskUrl(url), FontSize = 11, Foreground = Brush("InkSoft"),
+                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            _calSetup.Children.Add(row);
+        }
+
+        if (urls.Count > 0)
+        {
+            string status = _agenda?.Offline == true ? $"offline · atualizado às {_agenda.LastSync:HH:mm}"
+                : _agenda?.LastSync is { } t ? $"atualizado às {t:HH:mm}" : "sincronizando…";
+            _calSetup.Children.Add(Soft(status, 11));
+        }
+        if (_icsTesting) _calSetup.Children.Add(Soft("Conferindo o link…", 11));
+        else if (_icsMessage is { } msg) _calSetup.Children.Add(Soft(msg, 11));
+        else if (_agenda?.Error is { } err) _calSetup.Children.Add(Soft(err, 11));
+
+        buttons.Children.Add(TextButton(urls.Count == 0 ? "Colar link" : "+ outra agenda", () => _ = PasteIcsAsync()));
+        if (urls.Count > 0) buttons.Children.Add(TextButton("Atualizar", () => _ = RefreshAgendaAsync(force: true)));
+        buttons.Children.Add(TextButton("Onde acho o link?", () => { _icsHelpOpen = !_icsHelpOpen; ShowAgendaSetup(); }));
+        _calSetup.Children.Add(buttons);
+
+        if (_icsHelpOpen)
+            _calSetup.Children.Add(Soft("1. Abra o Google Agenda no navegador e vá em Configurações (engrenagem).\n" +
+                                        "2. Na esquerda, clique na sua agenda e desça até \"Integrar agenda\".\n" +
+                                        "3. Copie o \"Endereço secreto no formato iCal\" e clique em \"Colar link\" aqui.\n" +
+                                        "Não compartilhe esse link: ele dá acesso de leitura à agenda.", 11));
+
+        // login com a conta: opção secundária, só se o google-client.json existir
+        if (GoogleCalendar.HasClient)
+        {
+            var alt = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 4, 0, 0), Opacity = 0.7 };
+            if (_loggingIn) _calSetup.Children.Add(Soft("Termine o login no navegador que abriu…", 11));
+            else alt.Children.Add(TextButton("ou entre com a conta", () => _ = LoginGoogleAsync()));
+            _calSetup.Children.Add(alt);
+        }
+    }
+
+    private async Task PasteIcsAsync()
+    {
+        string text = "";
+        try { text = Clipboard.ContainsText() ? Clipboard.GetText().Trim() : ""; } catch { }
+
+        bool looksOk = (text.StartsWith("https://") || text.StartsWith("webcal://"))
+                       && text.Split('?')[0].EndsWith(".ics", StringComparison.OrdinalIgnoreCase);
+        if (!looksOk)
+        {
+            _icsMessage = "O que está copiado não é um link iCal (precisa começar com https:// e terminar em .ics).";
+            ShowAgendaSetup();
+            return;
+        }
+        if (Config.GoogleIcsUrls.Contains(text)) { _icsMessage = "Essa agenda já está aqui."; ShowAgendaSetup(); return; }
+
+        _icsTesting = true;
+        ShowAgendaSetup();
+        var (count, error) = await Agenda.TestIcsAsync(text);
+        _icsTesting = false;
+
+        if (error is not null) _icsMessage = error;
+        else if (!Config.AddIcsUrl(text)) _icsMessage = "Não consegui salvar no config.json.";
+        else
+        {
+            _icsMessage = count == 1 ? "Agenda salva: 1 evento encontrado." : $"Agenda salva: {count} eventos encontrados.";
+            _agenda ??= new Agenda();
+            await RefreshAgendaAsync(force: true);
+        }
+        if (_cal?.Popup.IsOpen == true) ShowMonth(_calMonthShown); else ShowAgendaSetup();
+    }
+
+    /// <summary>Só o começo do link (o resto é o segredo).</summary>
+    private static string MaskUrl(string url)
+    {
+        var u = url.Replace("https://", "").Replace("webcal://", "");
+        return (u.Length > 34 ? u[..34] : u) + "…";
     }
 
     private async Task LoginGoogleAsync()

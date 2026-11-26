@@ -93,6 +93,34 @@ public static class Config
         }
     }
 
+    /// <summary>Adiciona um link iCal (sem repetir). Devolve false se não conseguiu gravar.</summary>
+    public static bool AddIcsUrl(string url)
+    {
+        var list = GoogleIcsUrls;
+        if (list.Contains(url)) return true;
+        list.Add(url);
+        return SaveIcsUrls(list);
+    }
+
+    public static void RemoveIcsUrl(string url)
+    {
+        var list = GoogleIcsUrls;
+        if (list.Remove(url)) SaveIcsUrls(list);
+    }
+
+    private static bool SaveIcsUrls(List<string> list)
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            var o = Load();
+            o["googleIcsUrls"] = new JsonArray(list.Select(u => (JsonNode?)JsonValue.Create(u)).ToArray());
+            File.WriteAllText(FilePath, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+            return true;
+        }
+        catch { return false; }
+    }
+
     public static List<string> GoogleIcsUrls
     {
         get
