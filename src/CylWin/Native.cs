@@ -115,4 +115,86 @@ internal static class Native
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX m);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll")]
+    private static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
+
+    private static DateTime _lastTrim = DateTime.MinValue;
+
+    /// <summary>
+    /// Devolve ao Windows a memória que o Cyl Win não está usando agora (no máximo a cada 30 s).
+    /// O que for preciso de novo volta sozinho da memória do sistema.
+    /// </summary>
+    public static void TrimMemory()
+    {
+        if ((DateTime.UtcNow - _lastTrim).TotalSeconds < 30) return;
+        _lastTrim = DateTime.UtcNow;
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        SetProcessWorkingSetSize(GetCurrentProcess(), -1, -1);
+    }
+
+    // ---------- CPU ----------
+    [DllImport("kernel32.dll")]
+    public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+
+    // ---------- Processos e ícones ----------
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr h);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool QueryFullProcessImageName(IntPtr process, int flags, System.Text.StringBuilder path, ref int size);
+
+    /// <summary>Caminho do .exe de um processo (funciona até para a maioria dos processos de outros usuários).</summary>
+    public static string? ProcessPath(uint pid)
+    {
+        IntPtr h = OpenProcess(0x1000 /*PROCESS_QUERY_LIMITED_INFORMATION*/, false, pid);
+        if (h == IntPtr.Zero) return null;
+        try
+        {
+            var sb = new System.Text.StringBuilder(1024);
+            int size = sb.Capacity;
+            return QueryFullProcessImageName(h, 0, sb, ref size) ? sb.ToString() : null;
+        }
+        finally { CloseHandle(h); }
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct SHFILEINFO
+    {
+        public IntPtr hIcon;
+        public int iIcon;
+        public uint dwAttributes;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szDisplayName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string szTypeName;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SHGetFileInfo(string path, uint attrs, ref SHFILEINFO info, uint size, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr icon);
+
+    /// <summary>Ícone pequeno de um .exe, já como imagem do WPF. Null se não der.</summary>
+    public static System.Windows.Media.ImageSource? SmallIcon(string path)
+    {
+        var info = new SHFILEINFO();
+        SHGetFileInfo(path, 0, ref info, (uint)Marshal.SizeOf<SHFILEINFO>(), 0x100 /*SHGFI_ICON*/ | 0x1 /*SHGFI_SMALLICON*/);
+        if (info.hIcon == IntPtr.Zero) return null;
+        try
+        {
+            var img = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(info.hIcon,
+                System.Windows.Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+            img.Freeze();
+            return img;
+        }
+        catch { return null; }
+        finally { DestroyIcon(info.hIcon); }
+    }
 }

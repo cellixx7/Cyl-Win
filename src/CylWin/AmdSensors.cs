@@ -13,6 +13,7 @@ public sealed class AmdSensors : IDisposable
     private const int TempEdge = 8;
     private const int TempSoc = 29;
     private const int TempCpu = 32;
+    private const int ActivityGfx = 19;
     private const int MaxSensors = 256;
 
     private delegate IntPtr MallocCallback(int size);
@@ -55,6 +56,18 @@ public sealed class AmdSensors : IDisposable
         }
         catch { }
         return null;
+    }
+
+    /// <summary>Atividade gráfica da GPU (0 a 100), ou null se o driver não entregar.</summary>
+    public double? GpuActivity()
+    {
+        if (!Available) return null;
+        try
+        {
+            if (!Query(_adapter) || !Supported(ActivityGfx)) return null;
+            return Math.Clamp(Value(ActivityGfx), 0, 100);
+        }
+        catch { return null; }
     }
 
     private bool Query(int adapter)

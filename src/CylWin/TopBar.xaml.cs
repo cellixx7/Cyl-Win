@@ -2,6 +2,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -11,7 +14,8 @@ namespace CylWin;
 
 /// <summary>
 /// A barra de vidro do topo. Fica escondida acima da tela e desce quando o
-/// mouse encosta na borda de cima. Passando o mouse em "Cyl" abre o modal do PC.
+/// mouse encosta na borda de cima. Passando o mouse em "Cyl" abre o modal do PC;
+/// no ícone de som abre o volume, e clicando nele abre o mixer por app.
 /// </summary>
 public partial class TopBar : Window
 {
@@ -21,45 +25,60 @@ public partial class TopBar : Window
 
     private static readonly CultureInfo PtBr = new("pt-BR");
 
-    private readonly SystemStats _stats = new();
+    // Tudo que pesa é criado só quando é usado pela primeira vez.
+    private SystemStats? _stats;
+    private AudioCore? _audio;
+    private SpotifyMedia? _media;
+
     private readonly DispatcherTimer _mouseTimer = new() { Interval = TimeSpan.FromMilliseconds(80) };
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
 
     private bool _shown = true;
     private bool _pinned;
     private DateTime _leftAt = DateTime.MaxValue;
-    private DateTime _popupLeftAt = DateTime.MaxValue;
+    private int _ticks;
 
     private (TextBlock value, ScaleTransform fill) _cpu, _temp, _gpu, _ram, _diskC, _diskD;
+
+    private readonly List<HoverPopup> _popups = new();
+    private HoverPopup? _pc, _vol, _mixer;
 
     public TopBar()
     {
         InitializeComponent();
 
-        _cpu = BuildRow(RowCpu, "CPU", _stats.CpuName, "Accent");
-        _temp = BuildRow(RowTemp, "TEMP", "CPU", "Warm");
-        _gpu = BuildRow(RowGpu, "GPU", _stats.GpuName, "Accent");
-        _ram = BuildRow(RowRam, "RAM", $"{_stats.TotalRamGb:0} GB", "Accent");
-        _diskC = BuildRow(RowDiskC, "DISCO", DiskName("C"), "Accent");
-        _diskD = BuildRow(RowDiskD, "DISCO", DiskName("D"), "Accent");
-        if (SystemStats.Disk("D") is null) RowDiskD.Visibility = Visibility.Collapsed;
-
+        _pc = new HoverPopup(PcPopup, PcButton, PcPanel, 300);
+        _popups.Add(_pc);
         PcButton.MouseEnter += (_, _) => OpenPcPopup();
+
+        VolButton.MouseEnter += (_, _) => { if (_mixer?.Popup.IsOpen != true) OpenVolumePopup(); };
+        VolButton.MouseWheel += (_, e) => NudgeVolume(e.Delta > 0 ? 2 : -2);
 
         _mouseTimer.Tick += (_, _) => CheckMouse();
         _clockTimer.Tick += (_, _) => Tick();
 
         SourceInitialized += OnSourceInitialized;
-        Loaded += (_, _) =>
+        Loaded += async (_, _) =>
         {
             Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
             Top = ShownTop;
+            _audio = new AudioCore(); // leve: só o ícone de som usa no começo
             Tick();
             _mouseTimer.Start();
             _clockTimer.Start();
             _leftAt = DateTime.Now; // começa visível e some sozinha se o mouse não estiver nela
+
+            _media = new SpotifyMedia();
+            _media.Changed += () => Dispatcher.BeginInvoke(UpdatePlayer);
+            await _media.StartAsync();
+            UpdatePlayer();
+
+            // depois que tudo carregou, devolve ao Windows a memória da inicialização
+            var once = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+            once.Tick += (_, _) => { once.Stop(); Native.TrimMemory(); };
+            once.Start();
         };
-        Closed += (_, _) => _stats.Dispose();
+        Closed += (_, _) => _stats?.Dispose();
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -84,7 +103,6 @@ public partial class TopBar : Window
         double x = p.X / dpi.DpiScaleX;
         double y = p.Y / dpi.DpiScaleY;
 
-        bool overPopup = PcPopup.IsOpen && PcPanel.IsMouseOver;
         bool nearBar = x >= Left - Slack && x <= Left + Width + Slack && y <= ShownTop + Height + Slack;
 
         if (!_shown)
@@ -93,12 +111,16 @@ public partial class TopBar : Window
             return;
         }
 
-        // modal do PC: fecha quando o mouse sai do botão e do próprio modal
-        if (PcPopup.IsOpen)
+        // popups: fecham quando o mouse sai do botão e do próprio popup
+        bool overPopup = false;
+        foreach (var hp in _popups)
         {
-            if (PcButton.IsMouseOver || overPopup) _popupLeftAt = DateTime.MaxValue;
-            else if (_popupLeftAt == DateTime.MaxValue) _popupLeftAt = DateTime.Now;
-            else if ((DateTime.Now - _popupLeftAt).TotalMilliseconds > 300) PcPopup.IsOpen = false;
+            if (!hp.Popup.IsOpen) continue;
+            bool over = hp.Anchor.IsMouseOver || hp.Panel.IsMouseOver || hp.Panel.IsMouseCaptureWithin;
+            overPopup |= hp.Panel.IsMouseOver || hp.Panel.IsMouseCaptureWithin;
+            if (over) hp.LeftAt = DateTime.MaxValue;
+            else if (hp.LeftAt == DateTime.MaxValue) hp.LeftAt = DateTime.Now;
+            else if ((DateTime.Now - hp.LeftAt).TotalMilliseconds > hp.CloseMs) Close(hp);
         }
 
         if (_pinned || nearBar || overPopup || Bar.ContextMenu.IsOpen)
@@ -115,7 +137,11 @@ public partial class TopBar : Window
     {
         _shown = show;
         _leftAt = DateTime.MaxValue;
-        if (!show) PcPopup.IsOpen = false;
+        if (!show)
+        {
+            foreach (var hp in _popups) if (hp.Popup.IsOpen) hp.Popup.IsOpen = false;
+            Native.TrimMemory();
+        }
 
         var anim = new DoubleAnimation
         {
@@ -126,6 +152,20 @@ public partial class TopBar : Window
         BeginAnimation(TopProperty, anim);
     }
 
+    private static void Open(HoverPopup hp)
+    {
+        hp.LeftAt = DateTime.MaxValue;
+        // centraliza o popup embaixo do botão
+        hp.Popup.HorizontalOffset = (hp.Anchor.ActualWidth - hp.Panel.Width) / 2;
+        hp.Popup.IsOpen = true;
+    }
+
+    private static void Close(HoverPopup hp)
+    {
+        hp.Popup.IsOpen = false;
+        Native.TrimMemory();
+    }
+
     // ---------------- relógio e números ----------------
 
     private void Tick()
@@ -133,8 +173,14 @@ public partial class TopBar : Window
         var now = DateTime.Now;
         ClockText.Text = now.ToString("HH:mm", PtBr);
         DateText.Text = now.ToString("ddd d MMM", PtBr).Replace(".", "");
-        NetIcon.Text = SystemStats.IsWifi() ? "" : "";
-        NetIcon.Opacity = SystemStats.IsOnline() ? 1 : 0.4;
+
+        if (_ticks++ % 5 == 0) // a rede muda pouco: confere a cada 5 s
+        {
+            NetIcon.Text = SystemStats.IsWifi() ? "" : "";
+            NetIcon.Opacity = SystemStats.IsOnline() ? 1 : 0.4;
+        }
+
+        UpdateVolumeIcon();
 
         // só mede o hardware quando o modal está aberto: o Cyl Win fica leve
         if (PcPopup.IsOpen) RefreshStats();
@@ -143,12 +189,31 @@ public partial class TopBar : Window
     private void OpenPcPopup()
     {
         if (PcPopup.IsOpen) return;
+        if (_stats is null)
+        {
+            _stats = new SystemStats();
+            _cpu = BuildRow(RowCpu, "CPU", _stats.CpuName, "Accent");
+            _temp = BuildRow(RowTemp, "TEMP", "CPU", "Warm");
+            _gpu = BuildRow(RowGpu, "GPU", _stats.GpuName, "Accent");
+            _ram = BuildRow(RowRam, "RAM", $"{_stats.TotalRamGb:0} GB", "Accent");
+            _diskC = BuildRow(RowDiskC, "DISCO", DiskName("C"), "Accent");
+            _diskD = BuildRow(RowDiskD, "DISCO", DiskName("D"), "Accent");
+            if (SystemStats.Disk("D") is null) RowDiskD.Visibility = Visibility.Collapsed;
+        }
+        CloseOthers(_pc!);
         RefreshStats();
         PcPopup.IsOpen = true;
+        _pc!.LeftAt = DateTime.MaxValue;
+    }
+
+    private void CloseOthers(HoverPopup keep)
+    {
+        foreach (var hp in _popups) if (hp != keep && hp.Popup.IsOpen) hp.Popup.IsOpen = false;
     }
 
     private void RefreshStats()
     {
+        if (_stats is null) return;
         double cpu = _stats.Cpu();
         Set(_cpu, $"{cpu:0}%", cpu / 100);
 
@@ -229,6 +294,257 @@ public partial class TopBar : Window
         return (v, scale);
     }
 
+    // ---------------- Spotify ----------------
+
+    private void UpdatePlayer()
+    {
+        if (_media is null || !_media.Available || _media.Title.Length == 0)
+        {
+            Player.Visibility = Visibility.Collapsed;
+            return;
+        }
+        Player.Visibility = Visibility.Visible;
+        SongText.Text = _media.Title;
+        ArtistText.Text = _media.Artist.Length > 0 ? $" · {_media.Artist}" : "";
+        PlayIcon.Text = _media.Playing ? "" : "";
+
+        if (_media.Cover is { } img)
+        {
+            Cover.Background = new ImageBrush(img) { Stretch = Stretch.UniformToFill };
+            CoverIcon.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            Cover.Background = null;
+            CoverIcon.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void PlayerOpen_Click(object sender, RoutedEventArgs e) => Run("spotify:");
+    private void PlayerPrev_Click(object sender, RoutedEventArgs e) => _media?.Previous();
+    private void PlayerPlay_Click(object sender, RoutedEventArgs e) => _media?.PlayPause();
+    private void PlayerNext_Click(object sender, RoutedEventArgs e) => _media?.Next();
+
+    // ---------------- volume e mixer ----------------
+
+    private bool _syncing; // evita que a atualização dos sliders mude o volume de volta
+    private Slider? _volSlider, _mixMaster;
+    private TextBlock? _volText, _volMuteIcon, _mixMasterText, _mixMasterIcon;
+    private StackPanel? _mixApps;
+
+    private static string VolumeGlyph(int vol, bool muted) =>
+        muted ? "" : vol == 0 ? "" : vol < 34 ? "" : vol < 67 ? "" : "";
+
+    private void UpdateVolumeIcon()
+    {
+        int? vol = _audio?.MasterVolume;
+        bool muted = _audio?.Muted ?? false;
+        VolIcon.Text = vol is null ? "" : VolumeGlyph(vol.Value, muted);
+        VolIcon.Opacity = vol is null ? 0.4 : 1;
+        VolButton.ToolTip = _vol?.Popup.IsOpen == true || _mixer?.Popup.IsOpen == true ? null
+            : vol is null ? "Sem saída de som" : muted ? "Mudo" : $"Volume {vol}%";
+
+        if (_syncing) return;
+        _syncing = true;
+        if (_vol?.Popup.IsOpen == true && _volSlider is not null && !_volSlider.IsMouseCaptureWithin)
+        {
+            _volSlider.Value = vol ?? 0;
+            _volText!.Text = $"{vol ?? 0}%";
+            _volMuteIcon!.Text = VolumeGlyph(vol ?? 0, muted);
+        }
+        if (_mixer?.Popup.IsOpen == true && _mixMaster is not null && !_mixMaster.IsMouseCaptureWithin)
+        {
+            _mixMaster.Value = vol ?? 0;
+            _mixMasterText!.Text = $"{vol ?? 0}%";
+            _mixMasterIcon!.Text = VolumeGlyph(vol ?? 0, muted);
+        }
+        _syncing = false;
+    }
+
+    private void NudgeVolume(int delta)
+    {
+        if (_audio?.MasterVolume is not int v) return;
+        _audio.MasterVolume = Math.Clamp(v + delta, 0, 100);
+        if (_audio.Muted && delta > 0) _audio.Muted = false;
+        UpdateVolumeIcon();
+    }
+
+    /// <summary>Linha "ícone · slider · %" usada no volume e no mixer.</summary>
+    private Grid VolumeRow(out Slider slider, out TextBlock text, out TextBlock icon, Action onMute)
+    {
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+
+        icon = new TextBlock { Style = (Style)FindResource("Icon") };
+        var mute = new Button { Style = (Style)FindResource("SmallButton"), Content = icon, ToolTip = "Mudo", Margin = new Thickness(-6, 0, 6, 0) };
+        mute.Click += (_, _) => onMute();
+
+        slider = new Slider { Style = (Style)FindResource("CylSlider"), VerticalAlignment = VerticalAlignment.Center };
+        text = new TextBlock
+        {
+            FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("Ink"),
+        };
+        Grid.SetColumn(slider, 1);
+        Grid.SetColumn(text, 2);
+        g.Children.Add(mute);
+        g.Children.Add(slider);
+        g.Children.Add(text);
+        return g;
+    }
+
+    private Border PopupPanel(double width, UIElement content)
+    {
+        var b = new Border
+        {
+            Width = width,
+            CornerRadius = new CornerRadius(14),
+            Background = (Brush)FindResource("GlassStrong"),
+            BorderBrush = (Brush)FindResource("Edge"),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(16, 12, 16, 12),
+            Child = content,
+        };
+        // o popup não herda nada da barra: fonte e cor vão explícitas
+        TextElement.SetFontFamily(b, new FontFamily("Segoe UI"));
+        TextElement.SetFontSize(b, 13);
+        TextElement.SetForeground(b, (Brush)FindResource("Ink"));
+        return b;
+    }
+
+    private HoverPopup MakePopup(FrameworkElement anchor, Border panel, double closeMs)
+    {
+        var popup = new Popup
+        {
+            PlacementTarget = anchor, Placement = PlacementMode.Bottom, VerticalOffset = 12,
+            AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade, StaysOpen = true, Child = panel,
+        };
+        var hp = new HoverPopup(popup, anchor, panel, closeMs);
+        _popups.Add(hp);
+        return hp;
+    }
+
+    /// <summary>Passar o mouse no ícone de som: só o volume geral, de 0 a 100%.</summary>
+    private void OpenVolumePopup()
+    {
+        if (_audio is null) return;
+        if (_vol is null)
+        {
+            var row = VolumeRow(out _volSlider, out _volText, out _volMuteIcon, () =>
+            {
+                _audio.Muted = !_audio.Muted;
+                UpdateVolumeIcon();
+            });
+            _volSlider.ValueChanged += (_, e) =>
+            {
+                if (_syncing) return;
+                _audio.MasterVolume = (int)Math.Round(e.NewValue);
+                _volText!.Text = $"{(int)Math.Round(e.NewValue)}%";
+                UpdateVolumeIcon();
+            };
+            _vol = MakePopup(VolButton, PopupPanel(260, row), 300);
+        }
+        if (_vol.Popup.IsOpen) return;
+        CloseOthers(_vol);
+        Open(_vol);
+        UpdateVolumeIcon();
+    }
+
+    /// <summary>Clicar no ícone de som: o mixer, com o volume geral e um slider por app.</summary>
+    private void OpenMixer()
+    {
+        if (_audio is null) return;
+        if (_mixer is null)
+        {
+            var root = new StackPanel();
+            root.Children.Add(new TextBlock
+            {
+                Text = "Mixer", FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6),
+                Foreground = (Brush)FindResource("Ink"),
+            });
+            root.Children.Add(Caption("GERAL"));
+            var master = VolumeRow(out _mixMaster, out _mixMasterText, out _mixMasterIcon, () =>
+            {
+                _audio.Muted = !_audio.Muted;
+                UpdateVolumeIcon();
+            });
+            _mixMaster.ValueChanged += (_, e) =>
+            {
+                if (_syncing) return;
+                _audio.MasterVolume = (int)Math.Round(e.NewValue);
+                _mixMasterText!.Text = $"{(int)Math.Round(e.NewValue)}%";
+                UpdateVolumeIcon();
+            };
+            root.Children.Add(master);
+            root.Children.Add(new Border { Height = 1, Background = (Brush)FindResource("Edge"), Margin = new Thickness(0, 10, 0, 4) });
+            _mixApps = new StackPanel();
+            root.Children.Add(_mixApps);
+            _mixer = MakePopup(VolButton, PopupPanel(330, root), 500);
+        }
+
+        FillMixerApps();
+        CloseOthers(_mixer);
+        Open(_mixer);
+        UpdateVolumeIcon();
+    }
+
+    private TextBlock Caption(string text) => new()
+    {
+        Text = text, Style = (Style)FindResource("RowKey"), Margin = new Thickness(0, 4, 0, 0),
+    };
+
+    private void FillMixerApps()
+    {
+        _mixApps!.Children.Clear();
+        var apps = _audio!.Apps();
+        if (apps.Count == 0)
+        {
+            _mixApps.Children.Add(new TextBlock
+            {
+                Text = "Nenhum app tocando som agora.", Margin = new Thickness(0, 6, 0, 2),
+                Foreground = (Brush)FindResource("InkSoft"),
+            });
+            return;
+        }
+
+        foreach (var app in apps)
+        {
+            var head = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+            ImageSource? img = app.Path is null ? null : Native.SmallIcon(app.Path);
+            UIElement pic = img is not null
+                ? new Image { Source = img, Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0) }
+                : new TextBlock { Style = (Style)FindResource("Icon"), FontSize = 13, Text = app.IsSystem ? "" : "", Margin = new Thickness(0, 0, 8, 0), Foreground = (Brush)FindResource("InkSoft") };
+            DockPanel.SetDock(pic, Dock.Left);
+            head.Children.Add(pic);
+            head.Children.Add(new TextBlock
+            {
+                Text = app.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
+                Foreground = (Brush)FindResource(app.Active ? "Ink" : "InkSoft"),
+            });
+            _mixApps.Children.Add(head);
+
+            var row = VolumeRow(out var slider, out var text, out var icon, () => { });
+            void Refresh()
+            {
+                int v = app.Volume;
+                text.Text = $"{v}%";
+                icon.Text = VolumeGlyph(v, app.Muted);
+            }
+            // o botão de mudo de cada app
+            ((Button)row.Children[0]).Click += (_, _) => { app.Muted = !app.Muted; Refresh(); };
+            slider.Value = app.Volume;
+            slider.ValueChanged += (_, e) =>
+            {
+                app.Volume = (int)Math.Round(e.NewValue);
+                Refresh();
+            };
+            Refresh();
+            _mixApps.Children.Add(row);
+        }
+    }
+
     // ---------------- cliques ----------------
 
     private static void Run(string target)
@@ -239,7 +555,7 @@ public partial class TopBar : Window
 
     private void PcButton_Click(object sender, RoutedEventArgs e) => Run("taskmgr.exe");
     private void Net_Click(object sender, RoutedEventArgs e) => Run("ms-settings:network-status");
-    private void Volume_Click(object sender, RoutedEventArgs e) => Run("sndvol.exe"); // mixer por app (versão própria vem depois)
+    private void Volume_Click(object sender, RoutedEventArgs e) => OpenMixer();
     private void Notifications_Click(object sender, RoutedEventArgs e) => Run("ms-actioncenter:");
     private void Clock_Click(object sender, RoutedEventArgs e) => Run("outlookcal:");
 
@@ -250,4 +566,19 @@ public partial class TopBar : Window
     }
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
+
+    /// <summary>Um popup que abre no hover e fecha quando o mouse sai dele e do botão.</summary>
+    private sealed class HoverPopup
+    {
+        public HoverPopup(Popup popup, FrameworkElement anchor, Border panel, double closeMs)
+        {
+            Popup = popup; Anchor = anchor; Panel = panel; CloseMs = closeMs;
+        }
+
+        public Popup Popup { get; }
+        public FrameworkElement Anchor { get; }
+        public Border Panel { get; }
+        public double CloseMs { get; }
+        public DateTime LeftAt { get; set; } = DateTime.MaxValue;
+    }
 }

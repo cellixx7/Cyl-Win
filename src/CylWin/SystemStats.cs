@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.IO;
-using System.Management;
 using System.Net.NetworkInformation;
 using Microsoft.Win32;
 
@@ -8,14 +6,14 @@ namespace CylWin;
 
 /// <summary>
 /// Lê o uso de CPU, GPU, RAM, disco e a temperatura da CPU.
-/// Tudo vem de contadores e APIs do próprio Windows.
+/// CPU e RAM vêm direto do kernel do Windows; GPU e temperatura vêm do driver de vídeo
+/// da AMD. Nada de WMI nem de contadores de desempenho, que pesam bem mais na memória.
+/// É criado só na primeira vez que o modal do PC abre.
 /// </summary>
 public sealed class SystemStats : IDisposable
 {
-    private readonly PerformanceCounter? _cpu;
-    private readonly Dictionary<string, PerformanceCounter> _gpu = new();
     private readonly AmdSensors _amd = new();
-    private bool _acpiUnavailable;
+    private long _idle, _kernel, _user;
 
     public string CpuName { get; }
     public string GpuName { get; }
@@ -23,51 +21,23 @@ public sealed class SystemStats : IDisposable
 
     public SystemStats()
     {
-        // "% Processor Utility" é o mesmo número que o Gerenciador de Tarefas mostra.
-        _cpu = TryCounter("Processor Information", "% Processor Utility", "_Total")
-            ?? TryCounter("Processor", "% Processor Time", "_Total");
-        _cpu?.NextValue();
-
+        Native.GetSystemTimes(out _idle, out _kernel, out _user); // primeira amostra
         CpuName = ReadCpuName();
         GpuName = ReadGpuName(CpuName);
         TotalRamGb = ReadMemory().total;
     }
 
-    public double Cpu() => Math.Clamp(Safe(() => _cpu?.NextValue() ?? 0), 0, 100);
-
-    /// <summary>Soma do uso 3D de todos os processos, como no Gerenciador de Tarefas.</summary>
-    public double Gpu()
+    /// <summary>Uso da CPU desde a última chamada, de 0 a 100.</summary>
+    public double Cpu()
     {
-        try
-        {
-            var cat = new PerformanceCounterCategory("GPU Engine");
-            var names = cat.GetInstanceNames().Where(n => n.EndsWith("engtype_3D")).ToHashSet();
-
-            foreach (var gone in _gpu.Keys.Where(k => !names.Contains(k)).ToList())
-            {
-                _gpu[gone].Dispose();
-                _gpu.Remove(gone);
-            }
-
-            double total = 0;
-            foreach (var name in names)
-            {
-                if (!_gpu.TryGetValue(name, out var c))
-                {
-                    c = new PerformanceCounter("GPU Engine", "Utilization Percentage", name, true);
-                    c.NextValue(); // contador de taxa: a primeira leitura é sempre 0
-                    _gpu[name] = c;
-                    continue;
-                }
-                total += Safe(() => c.NextValue());
-            }
-            return Math.Clamp(total, 0, 100);
-        }
-        catch
-        {
-            return 0;
-        }
+        if (!Native.GetSystemTimes(out long idle, out long kernel, out long user)) return 0;
+        long dIdle = idle - _idle, dTotal = (kernel - _kernel) + (user - _user); // kernel já inclui o idle
+        _idle = idle; _kernel = kernel; _user = user;
+        return dTotal <= 0 ? 0 : Math.Clamp(100.0 * (dTotal - dIdle) / dTotal, 0, 100);
     }
+
+    /// <summary>Uso da GPU (atividade gráfica) pelo driver da AMD.</summary>
+    public double Gpu() => _amd.GpuActivity() ?? 0;
 
     public (double used, double total) Ram()
     {
@@ -76,31 +46,11 @@ public sealed class SystemStats : IDisposable
     }
 
     /// <summary>
-    /// Temperatura da CPU. Primeiro pelo driver de vídeo da AMD (no 5600GT a CPU e a
-    /// GPU são o mesmo chip); se não der, pela zona térmica ACPI. Sem nenhuma das duas,
-    /// devolve null e o Cyl Win mostra "—".
+    /// Temperatura da CPU pelo driver de vídeo da AMD (no 5600GT a CPU e a GPU são o
+    /// mesmo chip). Sem o driver devolve null e o Cyl Win mostra "—". A zona térmica
+    /// ACPI do Windows foi tirada: nesta placa ela só devolve um valor fixo falso.
     /// </summary>
-    public double? Temperature()
-    {
-        var amd = _amd.CpuTemperature();
-        if (amd is not null) return amd;
-        if (_acpiUnavailable) return null;
-        try
-        {
-            using var s = new ManagementObjectSearcher(@"root\WMI",
-                "SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature");
-            foreach (ManagementObject o in s.Get())
-            {
-                double kelvin10 = Convert.ToDouble(o["CurrentTemperature"]);
-                double c = kelvin10 / 10.0 - 273.15;
-                // Muitas placas devolvem um valor fixo falso (ex.: 16,9 °C); abaixo de 20 é descartado.
-                if (c > 20 && c < 120) return c;
-            }
-        }
-        catch { }
-        _acpiUnavailable = true;
-        return null;
-    }
+    public double? Temperature() => _amd.CpuTemperature();
 
     public static TimeSpan Uptime() => TimeSpan.FromMilliseconds(Environment.TickCount64);
 
@@ -126,17 +76,6 @@ public sealed class SystemStats : IDisposable
 
     // ---------- auxiliares ----------
 
-    private static PerformanceCounter? TryCounter(string cat, string counter, string instance)
-    {
-        try { return new PerformanceCounter(cat, counter, instance, true); }
-        catch { return null; }
-    }
-
-    private static double Safe(Func<double> f)
-    {
-        try { return f(); } catch { return 0; }
-    }
-
     private static (double total, double avail) ReadMemory()
     {
         var m = new Native.MEMORYSTATUSEX { dwLength = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Native.MEMORYSTATUSEX>() };
@@ -153,28 +92,30 @@ public sealed class SystemStats : IDisposable
         return string.Join(' ', raw.Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
 
+    /// <summary>Nome da placa de vídeo pelo registro (a classe "Display" dos drivers).</summary>
     private static string ReadGpuName(string cpuName)
     {
+        const string cls = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
         try
         {
-            using var s = new ManagementObjectSearcher("SELECT Name FROM Win32_VideoController");
-            foreach (ManagementObject o in s.Get())
+            using var key = Registry.LocalMachine.OpenSubKey(cls);
+            foreach (var sub in key?.GetSubKeyNames() ?? Array.Empty<string>())
             {
-                var name = (o["Name"] as string ?? "").Replace("(TM)", "").Replace("AMD ", "").Trim();
-                if (name.Length == 0) continue;
-                // O 5600G/5600GT aparece só como "Radeon Graphics"; a GPU dele é a Vega 7.
-                return name == "Radeon Graphics" && cpuName.Contains("5600G") ? "Radeon Vega 7" : name;
+                if (sub.Length != 4 || !char.IsDigit(sub[0])) continue; // 0000, 0001...
+                try
+                {
+                    using var k = key!.OpenSubKey(sub);
+                    var name = (k?.GetValue("DriverDesc") as string ?? "").Replace("(TM)", "").Replace("AMD ", "").Trim();
+                    if (name.Length == 0 || name.Contains("Basic Display", StringComparison.OrdinalIgnoreCase)) continue;
+                    // O 5600G/5600GT aparece só como "Radeon Graphics"; a GPU dele é a Vega 7.
+                    return name == "Radeon Graphics" && cpuName.Contains("5600G") ? "Radeon Vega 7" : name;
+                }
+                catch { /* subchave sem permissão */ }
             }
         }
         catch { }
         return "GPU";
     }
 
-    public void Dispose()
-    {
-        _cpu?.Dispose();
-        _amd.Dispose();
-        foreach (var c in _gpu.Values) c.Dispose();
-        _gpu.Clear();
-    }
+    public void Dispose() => _amd.Dispose();
 }
