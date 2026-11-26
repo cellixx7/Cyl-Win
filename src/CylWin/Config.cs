@@ -53,6 +53,46 @@ public static class Config
         }
     }
 
+    /// <summary>E-mail da conta Google conectada (só para mostrar no calendário).</summary>
+    public static string? GoogleAccount
+    {
+        get => Load()["googleAccount"] is JsonValue v && v.TryGetValue(out string? s) ? s : null;
+        set => Set("googleAccount", value is null ? null : JsonValue.Create(value));
+    }
+
+    private static void Set(string key, JsonNode? value)
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            var o = Load();
+            o[key] = value;
+            File.WriteAllText(FilePath, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// O "ID do cliente OAuth" (tipo App para computador) baixado do Google Cloud e salvo como
+    /// %APPDATA%\CylWin\google-client.json. Aceita o JSON do jeito que o Google entrega ("installed").
+    /// </summary>
+    public static (string id, string secret)? GoogleClient
+    {
+        get
+        {
+            try
+            {
+                string path = Path.Combine(Folder, "google-client.json");
+                if (!File.Exists(path) || JsonNode.Parse(File.ReadAllText(path)) is not JsonObject o) return null;
+                var c = o["installed"] as JsonObject ?? o["web"] as JsonObject ?? o;
+                string id = c["client_id"]?.GetValue<string>() ?? "";
+                string secret = c["client_secret"]?.GetValue<string>() ?? "";
+                return id.Length > 0 ? (id, secret) : null;
+            }
+            catch { return null; }
+        }
+    }
+
     public static List<string> GoogleIcsUrls
     {
         get

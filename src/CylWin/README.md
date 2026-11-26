@@ -1,10 +1,10 @@
 # Cyl Win (o app)
 
-Versão atual: **0.4**
+Versão atual: **0.5**
 
 O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do zero em C# (.NET 8 + WPF), sem depender de apps de terceiros.
 
-## O que a versão 0.4 faz
+## O que a versão 0.5 faz
 
 - **Barra de vidro no topo**, centralizada, que fica escondida e desce quando o mouse encosta na borda de cima.
 - **Botão "Cyl"**: passando o mouse abre o modal do PC com CPU, temperatura, GPU, RAM, discos C: e D: (espaço livre e barra de ocupação) e tempo ligado. Clicando abre o Gerenciador de Tarefas.
@@ -12,22 +12,27 @@ O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do z
 - **Volume**: passando o mouse no ícone de som abre o volume geral (0 a 100%, com botão de mudo). A rodinha do mouse em cima do ícone também muda o volume. O ícone mostra o nível e o mudo.
 - **Mixer**: clicando no ícone de som abre o mixer próprio, com o volume geral e uma linha por app que tem som (ícone, nome, mudo e volume). Não abre mais o mixer do Windows.
 - **Calendário**: clicando na data/hora abre a hora com segundos, a data por extenso e o mês (segunda a domingo, hoje em destaque, setas e "Hoje"). Clicando num dia, os eventos dele aparecem embaixo.
-- **Google Agenda (só leitura)**: com o link iCal configurado, os dias com evento ganham um pontinho, aparecem os eventos do dia e os próximos (hoje e amanhã). 10 minutos antes de um evento a hora da barra fica âmbar. A agenda é baixada a cada 15 min e fica guardada para funcionar sem internet.
+- **Google Agenda com login**: "Entrar com Google" no calendário. Depois disso os dias com evento ganham um pontinho na cor da agenda, aparecem os eventos do dia e os próximos (hoje e amanhã), e 10 minutos antes de um evento a hora da barra fica âmbar. Sincroniza a cada 5 min e quando a internet volta; sem internet usa a última cópia e mostra "offline · atualizado às HH:mm". Por enquanto só lê; a permissão de criar eventos já é pedida no login para a próxima etapa.
 - **Notificações**: clicando no sino abre a lista das notificações da Central de Ações (ícone, app, título e há quanto tempo). Clicando numa, ela abre o texto completo com **Abrir** (abre o app) e **Dispensar**. Tem **Limpar** e o atalho para as configurações de notificação. O sino mostra quantas há.
 - **Alfinete** na direita: fixa a barra (não esconde). Fica lembrado entre aberturas. Também está no botão direito da barra, junto com **Sair**.
 
-### Como ligar o Google Agenda
+## Ligar o Google Agenda
 
-1. Abra o Google Agenda no navegador e vá em **Configurações** (engrenagem).
-2. Na esquerda, em "Configurações das minhas agendas", clique na sua agenda.
-3. Desça até **Integrar agenda** e copie o **Endereço secreto no formato iCal** (termina em `basic.ics`).
-4. No calendário do Cyl Win clique em **Configurar** (abre o `%APPDATA%\CylWin\config.json`) e cole o link entre as aspas:
-   ```json
-   { "pinned": false, "googleIcsUrls": ["https://calendar.google.com/calendar/ical/.../basic.ics"] }
-   ```
-5. Salve e clique em **Atualizar**. Dá para colocar mais de uma agenda na lista.
+O login é o do próprio Google, no navegador. Só que o Google exige que todo app que pede acesso à agenda tenha um "ID do cliente". Como o Cyl Win é seu, você cria esse ID uma vez, de graça, na sua conta:
 
-O endereço secreto dá acesso de leitura à sua agenda para quem tiver ele: não compartilhe. Criar ou editar eventos pelo Cyl Win precisaria de login com o Google (OAuth); fica para outra etapa.
+1. Entre em <https://console.cloud.google.com/> com a sua conta e crie um projeto (ex.: **Cyl Win**).
+2. Em **APIs e serviços › Biblioteca**, procure **Google Calendar API** e clique em **Ativar**.
+3. Em **Google Auth Platform** (ou **Tela de consentimento OAuth**), clique em **Começar**: nome do app **Cyl Win**, seu e-mail de suporte, público **Externo**, seu e-mail de contato. Salve.
+4. Em **Público**, adicione o seu e-mail em **Usuários de teste**. Depois clique em **Publicar app** para ficar **Em produção**. Isso importa: em "Teste" o Google derruba o login a cada 7 dias. Não precisa enviar para verificação; é um app só seu.
+5. Em **Clientes**, clique em **Criar cliente**, tipo **App para computador**, nome **Cyl Win**, e **Criar**. Clique em **Baixar JSON**.
+6. Salve esse arquivo como `%APPDATA%\CylWin\google-client.json` (no calendário do Cyl Win, **Abrir pasta** abre essa pasta). O Cyl Win lê o JSON do jeito que o Google entrega.
+7. No calendário do Cyl Win, clique em **Entrar com Google**. O navegador abre, você escolhe a conta e aceita. Como o app não é verificado, o Google mostra um aviso: clique em **Avançado › Acessar Cyl Win**.
+
+Pronto: aparece o seu e-mail no rodapé do calendário. **Sair da conta** desconecta e apaga a cópia local.
+
+Onde ficam as coisas: a chave de acesso fica em `%APPDATA%\CylWin\google-token.bin`, protegida pelo Windows (só o seu usuário, neste PC, consegue abrir). O `google-client.json` e o token nunca vão para o repositório (estão no `.gitignore`).
+
+Alternativa sem login: o "Endereço secreto no formato iCal" de uma agenda (Google Agenda › Configurações › a agenda › Integrar agenda) pode ser colado em `googleIcsUrls` no `%APPDATA%\CylWin\config.json`. É só leitura.
 
 ## Leve de propósito
 
@@ -85,7 +90,8 @@ Crie um atalho para o `CylWin.exe` em `shell:startup` (Win+R → `shell:startup`
 | `AmdSensors.cs` | Temperatura da CPU e uso da GPU pelo driver de vídeo da AMD (ADL) |
 | `AudioCore.cs` | Volume geral e por app pelo Core Audio do Windows |
 | `TopBar.Extras.cs` | Popups do calendário/agenda e das notificações |
-| `Agenda.cs` | Baixa e lê a agenda .ics (Google Agenda), com repetições e cache |
+| `Agenda.cs` | Junta os eventos (Google ou .ics), sincroniza e guarda a cópia offline |
+| `GoogleCalendar.cs` | Login com o Google (OAuth com PKCE) e leitura dos eventos pela API |
 | `WinNotifications.cs` | Lê, abre e dispensa as notificações da Central de Ações |
 | `Config.cs` | Preferências em `%APPDATA%\CylWin\config.json` |
 | `SpotifyMedia.cs` | Música, capa e controles do Spotify pelos controles de mídia do Windows |

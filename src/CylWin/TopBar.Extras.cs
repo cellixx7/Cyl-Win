@@ -101,7 +101,8 @@ public partial class TopBar
     {
         bool today = day == DateTime.Today;
         bool selected = day == _calSelected && !today;
-        bool hasEvents = _agenda?.OnDay(day).Any() == true;
+        var firstEvent = _agenda?.OnDay(day).FirstOrDefault();
+        bool hasEvents = firstEvent is not null;
 
         var number = new TextBlock
         {
@@ -113,7 +114,7 @@ public partial class TopBar
         var dot = new Border
         {
             Width = 4, Height = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 1, 0, 0),
-            Background = today ? new SolidColorBrush(Color.FromRgb(0x0C, 0x22, 0x30)) : Brush("Warm"),
+            Background = today ? new SolidColorBrush(Color.FromRgb(0x0C, 0x22, 0x30)) : EventBrush(firstEvent),
             Visibility = hasEvents ? Visibility.Visible : Visibility.Hidden,
         };
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -142,12 +143,8 @@ public partial class TopBar
     private void ShowDayEvents()
     {
         _calDay!.Children.Clear();
-        _calSetup!.Children.Clear();
-        if (_agenda is null || !_agenda.Configured)
-        {
-            ShowAgendaSetup();
-            return;
-        }
+        ShowAgendaSetup();
+        if (_agenda is null || !_agenda.Configured) return;
 
         string label = _calSelected == DateTime.Today ? "HOJE"
             : _calSelected == DateTime.Today.AddDays(1) ? "AMANHÃ"
@@ -158,7 +155,6 @@ public partial class TopBar
         if (events.Count == 0) _calDay.Children.Add(Soft("Nada marcado."));
         foreach (var ev in events) _calDay.Children.Add(EventLine(ev, showDay: false));
 
-        if (_agenda.Error is { } err) _calDay.Children.Add(Soft(err, 11));
     }
 
     private void ShowUpcoming()
@@ -171,23 +167,69 @@ public partial class TopBar
         foreach (var ev in next) _calNext.Children.Add(EventLine(ev, showDay: true));
     }
 
+    private bool _loggingIn;
+
+    /// <summary>Rodapé da agenda: "Entrar com Google" sem login; com login, a conta, o estado e Sair.</summary>
     private void ShowAgendaSetup()
     {
-        _calSetup!.Children.Add(Caption("GOOGLE AGENDA"));
-        _calSetup.Children.Add(new TextBlock
+        _calSetup!.Children.Clear();
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 2, 0, 0) };
+
+        if (GoogleCalendar.LoggedIn)
         {
-            TextWrapping = TextWrapping.Wrap, Foreground = Brush("InkSoft"), FontSize = 12, Margin = new Thickness(0, 4, 0, 6),
-            Text = "Para ver seus eventos aqui: no Google Agenda (navegador), vá em Configurações › clique na sua agenda › " +
-                   "\"Integrar agenda\" › copie o \"Endereço secreto no formato iCal\" e cole em googleIcsUrls no config.json.",
-        });
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-        buttons.Children.Add(TextButton("Configurar", () =>
+            string status = _agenda?.Offline == true
+                ? $"offline · atualizado às {_agenda.LastSync:HH:mm}"
+                : _agenda?.LastSync is { } t ? $"atualizado às {t:HH:mm}" : "sincronizando…";
+            _calSetup.Children.Add(Soft($"{GoogleCalendar.Account ?? "Conta Google"} · {status}", 11));
+            buttons.Children.Add(TextButton("Atualizar", () => _ = RefreshAgendaAsync(force: true)));
+            buttons.Children.Add(TextButton("Sair da conta", () =>
+            {
+                _agenda?.Google.Logout();
+                _agenda?.ClearCache();
+                ShowMonth(_calMonthShown);
+            }));
+        }
+        else
         {
-            Config.EnsureFile();
-            try { Process.Start(new ProcessStartInfo("notepad.exe", $"\"{Config.FilePath}\"") { UseShellExecute = true }); } catch { }
-        }));
-        buttons.Children.Add(TextButton("Atualizar", () => _ = RefreshAgendaAsync(force: true)));
+            _calSetup.Children.Add(Caption("GOOGLE AGENDA"));
+            if (_loggingIn)
+                _calSetup.Children.Add(Soft("Termine o login no navegador que abriu…"));
+            else if (!GoogleCalendar.HasClient)
+                _calSetup.Children.Add(Soft("Para entrar com sua conta, falta configurar o acesso ao Google uma vez: " +
+                                            "salvar o google-client.json na pasta do Cyl Win. O passo a passo está em \"Como configurar\"."));
+            else
+                _calSetup.Children.Add(Soft("Entre com sua conta para ver seus eventos aqui."));
+
+            if (GoogleCalendar.HasClient && !_loggingIn)
+                buttons.Children.Add(TextButton("Entrar com Google", () => _ = LoginGoogleAsync()));
+            buttons.Children.Add(TextButton("Como configurar", OpenSetupHelp));
+            if (!GoogleCalendar.HasClient)
+                buttons.Children.Add(TextButton("Abrir pasta", () => Run(Config.Folder)));
+            if (Config.GoogleIcsUrls.Count > 0)
+                buttons.Children.Add(TextButton("Atualizar", () => _ = RefreshAgendaAsync(force: true)));
+        }
+        if (_agenda?.Error is { } err) _calSetup.Children.Add(Soft(err, 11));
         _calSetup.Children.Add(buttons);
+    }
+
+    private async Task LoginGoogleAsync()
+    {
+        _agenda ??= new Agenda();
+        _loggingIn = true;
+        ShowAgendaSetup();
+        bool ok = await _agenda.Google.LoginAsync();
+        _loggingIn = false;
+        if (ok) await RefreshAgendaAsync(force: true);
+        if (_cal?.Popup.IsOpen == true) ShowMonth(_calMonthShown);
+    }
+
+    /// <summary>Abre o README na seção do Google (a cópia local, se o app estiver na pasta do projeto).</summary>
+    private static void OpenSetupHelp()
+    {
+        var local = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "src", "CylWin", "README.md"));
+        if (System.IO.File.Exists(local))
+            try { Process.Start(new ProcessStartInfo("notepad.exe", $"\"{local}\"") { UseShellExecute = true }); return; } catch { }
+        Run("https://github.com/cellixx7/Cyl-Win/blob/claude/project-thread-4izaqq/src/CylWin/README.md#ligar-o-google-agenda");
     }
 
     private UIElement EventLine(AgendaEvent ev, bool showDay)
@@ -195,6 +237,9 @@ public partial class TopBar
         string when = ev.AllDay ? "Dia todo" : ev.Start.ToString("HH:mm", PtBr);
         if (showDay) when = (ev.Start.Date == DateTime.Today ? "Hoje " : "Amanhã ") + when;
         var g = new DockPanel { Margin = new Thickness(0, 5, 0, 0), ToolTip = Tooltip(ev) };
+        var dot = new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(3), Background = EventBrush(ev), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(dot, Dock.Left);
+        g.Children.Add(dot);
         var t = new TextBlock { Text = when, Width = showDay ? 96 : 62, Foreground = Brush("AccentSoft"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(t, Dock.Left);
         g.Children.Add(t);
@@ -202,9 +247,18 @@ public partial class TopBar
         return g;
     }
 
+    /// <summary>A cor da agenda do Google (ou âmbar para o link iCal).</summary>
+    private Brush EventBrush(AgendaEvent? ev)
+    {
+        if (ev?.Color is { Length: > 0 } hex)
+            try { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; } catch { }
+        return Brush("Warm");
+    }
+
     private static string? Tooltip(AgendaEvent ev)
     {
         var parts = new List<string>();
+        if (ev.Calendar.Length > 0) parts.Add(ev.Calendar);
         if (!ev.AllDay) parts.Add($"{ev.Start:HH:mm} – {ev.End:HH:mm}");
         if (ev.Location.Length > 0) parts.Add(ev.Location);
         if (ev.Description.Length > 0) parts.Add(ev.Description.Length > 300 ? ev.Description[..300] + "…" : ev.Description);

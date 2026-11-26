@@ -7,72 +7,105 @@ using System.Text.Json;
 namespace CylWin;
 
 /// <summary>Um compromisso da agenda.</summary>
-public sealed record AgendaEvent(string Title, DateTime Start, DateTime End, bool AllDay, string Location, string Description);
+public sealed record AgendaEvent(string Title, DateTime Start, DateTime End, bool AllDay, string Location, string Description)
+{
+    /// <summary>Cor da agenda no Google (ex.: "#9fe1e7"); null para eventos do link iCal.</summary>
+    public string? Color { get; init; }
+    public string Calendar { get; init; } = "";
+}
 
 /// <summary>
-/// A agenda do Cyl Win: lê o "endereço secreto no formato iCal" do Google Agenda (ou de
-/// qualquer agenda que exporte .ics). Só leitura, sem login: o endereço fica no
-/// config.json, em "googleIcsUrls". Sem endereço configurado, nada é baixado.
-/// O último resultado fica em agenda-cache.json, para funcionar sem internet.
+/// A agenda do Cyl Win. Caminho principal: login com a conta Google (GoogleCalendar).
+/// Alternativa: links iCal em "googleIcsUrls" no config.json. Sincroniza a cada 5 min e
+/// quando a internet volta; o último resultado fica em agenda-cache.json, para funcionar
+/// sem internet. Sem login e sem link, nada é baixado.
 /// </summary>
 public sealed class Agenda
 {
     private static readonly string CachePath = Path.Combine(Config.Folder, "agenda-cache.json");
-    private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan SyncEvery = TimeSpan.FromMinutes(5);
     private DateTime _loadedAt = DateTime.MinValue;
     private bool _loading;
 
+    public GoogleCalendar Google { get; } = new();
     public IReadOnlyList<AgendaEvent> Events { get; private set; } = Array.Empty<AgendaEvent>();
-    public bool Configured { get; private set; }
+    public bool Configured => GoogleCalendar.LoggedIn || Config.GoogleIcsUrls.Count > 0;
+    public bool Offline { get; private set; }
+    public DateTime? LastSync { get; private set; }
     public string? Error { get; private set; }
+
+    private sealed record Cache(DateTime Synced, List<AgendaEvent> Events);
 
     public Agenda()
     {
-        Configured = Config.GoogleIcsUrls.Count > 0;
         if (!Configured) return;
         try
         {
-            if (File.Exists(CachePath))
-                Events = JsonSerializer.Deserialize<List<AgendaEvent>>(File.ReadAllText(CachePath)) ?? new();
+            if (File.Exists(CachePath) && JsonSerializer.Deserialize<Cache>(File.ReadAllText(CachePath)) is { } c)
+            {
+                Events = c.Events;
+                LastSync = c.Synced;
+            }
         }
         catch { }
     }
 
-    /// <summary>Baixa de novo se passou do tempo de cache (15 min). Devolve true se mudou algo.</summary>
+    /// <summary>Sincroniza se passaram 5 min (ou se force). Devolve true se algo mudou na tela.</summary>
     public async Task<bool> RefreshAsync(bool force = false)
     {
-        if (_loading || (!force && DateTime.Now - _loadedAt < CacheFor)) return false;
+        if (_loading || (!force && DateTime.Now - _loadedAt < SyncEvery)) return false;
         _loading = true;
         try
         {
-            var urls = Config.GoogleIcsUrls;
-            Configured = urls.Count > 0;
-            if (!Configured) { Events = Array.Empty<AgendaEvent>(); Error = null; _loadedAt = DateTime.Now; return true; }
+            if (!Configured) { Events = Array.Empty<AgendaEvent>(); Error = null; Offline = false; _loadedAt = DateTime.Now; return true; }
 
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            var from = DateTime.Today.AddDays(-45);
-            var to = DateTime.Today.AddDays(120);
+            var from = DateTime.Today.AddDays(-30);
+            var to = DateTime.Today.AddDays(90);
             var all = new List<AgendaEvent>();
-            foreach (var url in urls)
+
+            if (GoogleCalendar.LoggedIn)
             {
-                string ics = await http.GetStringAsync(url.Replace("webcal://", "https://"));
-                all.AddRange(IcsParser.Parse(ics, from, to));
+                // O Google já expande as repetições (singleEvents). Baixar a janela toda a cada
+                // 5 min dá poucos KB; o syncToken do Google não aceita janela de datas.
+                all.AddRange(await Google.EventsAsync(from, to));
             }
+            using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) })
+            {
+                foreach (var url in Config.GoogleIcsUrls)
+                {
+                    string ics = await http.GetStringAsync(url.Replace("webcal://", "https://"));
+                    all.AddRange(IcsParser.Parse(ics, from, to));
+                }
+            }
+
             Events = all.OrderBy(e => e.Start).ToList();
             Error = null;
+            Offline = false;
+            LastSync = DateTime.Now;
             _loadedAt = DateTime.Now;
-            try { File.WriteAllText(CachePath, JsonSerializer.Serialize(Events)); } catch { }
+            try { File.WriteAllText(CachePath, JsonSerializer.Serialize(new Cache(LastSync.Value, Events.ToList()))); } catch { }
             return true;
         }
         catch (Exception ex)
         {
-            Error = ex is HttpRequestException or TaskCanceledException
-                ? "Sem conexão com a agenda agora; mostrando a última cópia."
-                : "Não consegui ler a agenda.";
-            _loadedAt = DateTime.Now - CacheFor + TimeSpan.FromMinutes(1); // tenta de novo em 1 min
+            bool network = ex is HttpRequestException or TaskCanceledException or System.Net.Sockets.SocketException;
+            Offline = network;
+            // sem internet não é erro: o calendário só mostra "offline · atualizado às ..."
+            Error = network ? null
+                : !GoogleCalendar.LoggedIn && Config.GoogleIcsUrls.Count == 0 ? "O acesso ao Google expirou. Entre de novo."
+                : "Não consegui sincronizar a agenda agora.";
+            _loadedAt = DateTime.Now - SyncEvery + TimeSpan.FromMinutes(1); // tenta de novo em 1 min
             return true;
         }
         finally { _loading = false; }
+    }
+
+    /// <summary>Apaga a cópia local (ao sair da conta).</summary>
+    public void ClearCache()
+    {
+        Events = Array.Empty<AgendaEvent>();
+        LastSync = null;
+        try { File.Delete(CachePath); } catch { }
     }
 
     public IEnumerable<AgendaEvent> OnDay(DateTime day) =>
