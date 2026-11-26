@@ -30,7 +30,7 @@ public partial class TopBar : Window
     private DateTime _leftAt = DateTime.MaxValue;
     private DateTime _popupLeftAt = DateTime.MaxValue;
 
-    private (TextBlock value, ScaleTransform fill) _cpu, _temp, _gpu, _ram;
+    private (TextBlock value, ScaleTransform fill) _cpu, _temp, _gpu, _ram, _diskC, _diskD;
 
     public TopBar()
     {
@@ -40,6 +40,9 @@ public partial class TopBar : Window
         _temp = BuildRow(RowTemp, "TEMP", "CPU", "Warm");
         _gpu = BuildRow(RowGpu, "GPU", _stats.GpuName, "Accent");
         _ram = BuildRow(RowRam, "RAM", $"{_stats.TotalRamGb:0} GB", "Accent");
+        _diskC = BuildRow(RowDiskC, "DISCO", DiskName("C"), "Accent");
+        _diskD = BuildRow(RowDiskD, "DISCO", DiskName("D"), "Accent");
+        if (SystemStats.Disk("D") is null) RowDiskD.Visibility = Visibility.Collapsed;
 
         PcButton.MouseEnter += (_, _) => OpenPcPopup();
 
@@ -158,12 +161,28 @@ public partial class TopBar : Window
         var (used, total) = _stats.Ram();
         Set(_ram, $"{used.ToString("0.0", PtBr)} de {total:0} GB", total > 0 ? used / total : 0);
 
-        var (down, up) = _stats.Net();
-        NetText.Text = $"Rede  ↓ {down.ToString("0.0", PtBr)} MB/s   ↑ {up.ToString("0.0", PtBr)} MB/s";
+        SetDisk(_diskC, "C");
+        if (RowDiskD.Visibility == Visibility.Visible) SetDisk(_diskD, "D");
 
         var upt = SystemStats.Uptime();
-        InfoText.Text = $"Ligado há {(int)upt.TotalHours} h {upt.Minutes} min · Disco C: {SystemStats.DiskFreeGb():0} GB livres";
+        InfoText.Text = $"Ligado há {(int)upt.TotalHours} h {upt.Minutes} min";
     }
+
+    private static void SetDisk((TextBlock value, ScaleTransform fill) row, string drive)
+    {
+        var disk = SystemStats.Disk(drive);
+        if (disk is null) { Set(row, "—", 0); return; }
+        var (used, total) = disk.Value;
+        Set(row, $"{FormatGb(total - used)} livres", total > 0 ? used / total : 0);
+    }
+
+    /// <summary>"C: · 476 GB" (nome da linha do disco).</summary>
+    private static string DiskName(string drive) =>
+        SystemStats.Disk(drive) is { } d ? $"{drive}: · {FormatGb(d.total)}" : $"{drive}:";
+
+    /// <summary>"85 GB" ou "1,2 TB".</summary>
+    private static string FormatGb(double gb) =>
+        gb >= 1000 ? $"{(gb / 1024).ToString("0.0", PtBr)} TB" : $"{gb:0} GB";
 
     private static void Set((TextBlock value, ScaleTransform fill) row, string text, double pct)
     {

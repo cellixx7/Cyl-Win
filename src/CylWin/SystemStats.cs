@@ -7,16 +7,15 @@ using Microsoft.Win32;
 namespace CylWin;
 
 /// <summary>
-/// Lê o uso de CPU, GPU, RAM, rede e (quando possível) temperatura.
+/// Lê o uso de CPU, GPU, RAM, disco e a temperatura da CPU.
 /// Tudo vem de contadores e APIs do próprio Windows.
 /// </summary>
 public sealed class SystemStats : IDisposable
 {
     private readonly PerformanceCounter? _cpu;
     private readonly Dictionary<string, PerformanceCounter> _gpu = new();
-    private long _lastRx, _lastTx;
-    private DateTime _lastNet = DateTime.MinValue;
-    private bool _tempUnavailable;
+    private readonly AmdSensors _amd = new();
+    private bool _acpiUnavailable;
 
     public string CpuName { get; }
     public string GpuName { get; }
@@ -32,7 +31,6 @@ public sealed class SystemStats : IDisposable
         CpuName = ReadCpuName();
         GpuName = ReadGpuName(CpuName);
         TotalRamGb = ReadMemory().total;
-        ReadNet(); // primeira amostra
     }
 
     public double Cpu() => Math.Clamp(Safe(() => _cpu?.NextValue() ?? 0), 0, 100);
@@ -77,29 +75,16 @@ public sealed class SystemStats : IDisposable
         return (total - avail, total);
     }
 
-    /// <summary>Download e upload em MB/s desde a última chamada.</summary>
-    public (double down, double up) Net()
-    {
-        var now = DateTime.UtcNow;
-        var (rx, tx) = ReadNet();
-        double secs = (now - _lastNet).TotalSeconds;
-        double down = 0, up = 0;
-        if (_lastNet != DateTime.MinValue && secs > 0.1)
-        {
-            down = Math.Max(0, rx - _lastRx) / secs / 1_048_576d;
-            up = Math.Max(0, tx - _lastTx) / secs / 1_048_576d;
-        }
-        _lastRx = rx; _lastTx = tx; _lastNet = now;
-        return (down, up);
-    }
-
     /// <summary>
-    /// Temperatura pela zona térmica ACPI. Em muitos Ryzen o Windows não expõe isso
-    /// sem um driver; nesse caso devolve null e o Cyl Win mostra "—".
+    /// Temperatura da CPU. Primeiro pelo driver de vídeo da AMD (no 5600GT a CPU e a
+    /// GPU são o mesmo chip); se não der, pela zona térmica ACPI. Sem nenhuma das duas,
+    /// devolve null e o Cyl Win mostra "—".
     /// </summary>
     public double? Temperature()
     {
-        if (_tempUnavailable) return null;
+        var amd = _amd.CpuTemperature();
+        if (amd is not null) return amd;
+        if (_acpiUnavailable) return null;
         try
         {
             using var s = new ManagementObjectSearcher(@"root\WMI",
@@ -108,20 +93,28 @@ public sealed class SystemStats : IDisposable
             {
                 double kelvin10 = Convert.ToDouble(o["CurrentTemperature"]);
                 double c = kelvin10 / 10.0 - 273.15;
-                if (c > 0 && c < 120) return c;
+                // Muitas placas devolvem um valor fixo falso (ex.: 16,9 °C); abaixo de 20 é descartado.
+                if (c > 20 && c < 120) return c;
             }
         }
         catch { }
-        _tempUnavailable = true;
+        _acpiUnavailable = true;
         return null;
     }
 
     public static TimeSpan Uptime() => TimeSpan.FromMilliseconds(Environment.TickCount64);
 
-    public static double DiskFreeGb(string drive = "C")
+    /// <summary>Espaço usado e total do disco, em GB. Null se a unidade não existir.</summary>
+    public static (double used, double total)? Disk(string drive)
     {
-        try { return new DriveInfo(drive).AvailableFreeSpace / 1_073_741_824d; }
-        catch { return 0; }
+        try
+        {
+            var d = new DriveInfo(drive);
+            if (!d.IsReady) return null;
+            double total = d.TotalSize / 1_073_741_824d;
+            return (total - d.AvailableFreeSpace / 1_073_741_824d, total);
+        }
+        catch { return null; }
     }
 
     public static bool IsWifi() =>
@@ -149,24 +142,6 @@ public sealed class SystemStats : IDisposable
         var m = new Native.MEMORYSTATUSEX { dwLength = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Native.MEMORYSTATUSEX>() };
         if (!Native.GlobalMemoryStatusEx(ref m)) return (0, 0);
         return (m.ullTotalPhys / 1_073_741_824d, m.ullAvailPhys / 1_073_741_824d);
-    }
-
-    private static (long rx, long tx) ReadNet()
-    {
-        long rx = 0, tx = 0;
-        foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (n.OperationalStatus != OperationalStatus.Up) continue;
-            if (n.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
-            try
-            {
-                var s = n.GetIPStatistics();
-                rx += s.BytesReceived;
-                tx += s.BytesSent;
-            }
-            catch { }
-        }
-        return (rx, tx);
     }
 
     private static string ReadCpuName()
@@ -198,6 +173,7 @@ public sealed class SystemStats : IDisposable
     public void Dispose()
     {
         _cpu?.Dispose();
+        _amd.Dispose();
         foreach (var c in _gpu.Values) c.Dispose();
         _gpu.Clear();
     }
