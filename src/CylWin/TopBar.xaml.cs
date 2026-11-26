@@ -36,7 +36,7 @@ public partial class TopBar : Window
     private readonly DispatcherTimer _fullTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private bool _fullscreen;
     private int _hoverDelayMs = 2000;
-    private int _revealDelayMs = 2000;
+    private int _revealDelayMs = 500;
     private DateTime? _revealStart;
     private RevealGlow? _glow;
 

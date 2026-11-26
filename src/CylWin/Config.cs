@@ -111,9 +111,20 @@ public static class Config
         get
         {
             var o = Load();
-            if (o["revealDelayMs"] is JsonValue v && v.TryGetValue(out int ms)) return Math.Clamp(ms, 0, 10000);
-            Set("revealDelayMs", JsonValue.Create(2000));
-            return 2000;
+            if (o["revealDelayMs"] is JsonValue v && v.TryGetValue(out int ms))
+            {
+                // 0.6.0 gravava 2000 como padrão; o padrão passou a 0,5 s (uma vez só)
+                if (ms == 2000 && o["revealMigrated"] is null)
+                {
+                    Set("revealDelayMs", JsonValue.Create(500));
+                    Set("revealMigrated", JsonValue.Create(true));
+                    return 500;
+                }
+                return Math.Clamp(ms, 0, 10000);
+            }
+            Set("revealDelayMs", JsonValue.Create(500));
+            Set("revealMigrated", JsonValue.Create(true));
+            return 500;
         }
     }
 

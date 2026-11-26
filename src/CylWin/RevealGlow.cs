@@ -4,19 +4,21 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 
 namespace CylWin;
 
 /// <summary>
-/// O brilho ciano no topo da tela que "carrega" antes de a barra descer. Janela própria,
-/// minúscula, transparente e que deixa o clique passar (não atrapalha nada embaixo dela).
-/// Só existe na tela durante a carga.
+/// O brilho ciano no topo da tela que "carrega" antes de a barra descer: um halo suave que
+/// acende, uma linha fina que cresce do centro e um reflexo que passa por ela. Janela própria,
+/// minúscula, transparente e que deixa o clique passar. Só existe na tela durante a carga.
 /// </summary>
 internal sealed class RevealGlow : Window
 {
-    private readonly Border _line;
-    private readonly ScaleTransform _scale = new(0.08, 1);
+    private static readonly Color Cyan = Color.FromRgb(0x22, 0xD3, 0xEE);
+
+    private readonly Border _halo, _line, _shine;
+    private readonly ScaleTransform _lineScale = new(0.05, 1), _haloScale = new(0.3, 0.6);
+    private readonly TranslateTransform _shineMove = new();
 
     public RevealGlow(double width)
     {
@@ -28,27 +30,37 @@ internal sealed class RevealGlow : Window
         Topmost = true;
         ResizeMode = ResizeMode.NoResize;
         Width = width;
-        Height = 18;
+        Height = 30;
         Top = 0;
         Opacity = 0;
 
-        var cyan = Color.FromRgb(0x22, 0xD3, 0xEE);
+        // halo: uma névoa ciano bem suave, mais forte no centro e sumindo nas bordas
+        var halo = new RadialGradientBrush { Center = new Point(0.5, 0), GradientOrigin = new Point(0.5, 0), RadiusX = 0.5, RadiusY = 1 };
+        halo.GradientStops.Add(new GradientStop(Color.FromArgb(110, Cyan.R, Cyan.G, Cyan.B), 0));
+        halo.GradientStops.Add(new GradientStop(Color.FromArgb(40, Cyan.R, Cyan.G, Cyan.B), 0.45));
+        halo.GradientStops.Add(new GradientStop(Color.FromArgb(0, Cyan.R, Cyan.G, Cyan.B), 1));
+        _halo = new Border
+        {
+            Height = 30, VerticalAlignment = VerticalAlignment.Top, Background = halo, Opacity = 0,
+            RenderTransformOrigin = new Point(0.5, 0), RenderTransform = _haloScale,
+        };
+
+        // linha: fina, com as pontas se desfazendo
         _line = new Border
         {
-            Height = 3,
-            VerticalAlignment = VerticalAlignment.Top,
-            CornerRadius = new CornerRadius(0, 0, 2, 2),
-            RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = _scale,
-            Background = new LinearGradientBrush(new GradientStopCollection
-            {
-                new(Color.FromArgb(0, cyan.R, cyan.G, cyan.B), 0),
-                new(cyan, 0.5),
-                new(Color.FromArgb(0, cyan.R, cyan.G, cyan.B), 1),
-            }, 0),
-            Effect = new DropShadowEffect { Color = cyan, BlurRadius = 14, ShadowDepth = 0, Opacity = 0.9 },
+            Height = 2, VerticalAlignment = VerticalAlignment.Top,
+            RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = _lineScale,
+            Background = Fade(Cyan, 230),
         };
-        Content = new Grid { Children = { _line } };
+
+        // reflexo: um trecho quase branco que atravessa a linha
+        _shine = new Border
+        {
+            Width = 90, Height = 2, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center,
+            Background = Fade(Color.FromRgb(0xE6, 0xFC, 0xFF), 255), RenderTransform = _shineMove, Opacity = 0,
+        };
+
+        Content = new Grid { Children = { _halo, _line, _shine }, ClipToBounds = true };
 
         SourceInitialized += (_, _) =>
         {
@@ -59,21 +71,41 @@ internal sealed class RevealGlow : Window
         };
     }
 
-    /// <summary>Começa a carga: acende e cresce do centro até a largura toda em <paramref name="ms"/>.</summary>
+    private static LinearGradientBrush Fade(Color c, byte peak) => new(new GradientStopCollection
+    {
+        new(Color.FromArgb(0, c.R, c.G, c.B), 0),
+        new(Color.FromArgb(peak, c.R, c.G, c.B), 0.5),
+        new(Color.FromArgb(0, c.R, c.G, c.B), 1),
+    }, 0);
+
+    /// <summary>Começa a carga: tudo acende e cresce do centro em <paramref name="ms"/>, com o reflexo passando.</summary>
     public void Charge(double left, double ms)
     {
         Left = left;
         if (!IsVisible) Show();
         var d = new Duration(TimeSpan.FromMilliseconds(Math.Max(1, ms)));
-        BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1, d));
-        _scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.08, 1, d) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } });
+        var ease = new SineEase { EasingMode = EasingMode.EaseOut };
+
+        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, d) { EasingFunction = ease });
+        _lineScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.05, 1, d) { EasingFunction = ease });
+        _halo.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, d) { EasingFunction = ease });
+        _haloScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.3, 1, d) { EasingFunction = ease });
+        _haloScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.6, 1, d) { EasingFunction = ease });
+
+        // o reflexo cruza da esquerda para a direita e some
+        _shineMove.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-Width / 2, Width / 2, d));
+        var shine = new DoubleAnimationUsingKeyFrames { Duration = d };
+        shine.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(0)));
+        shine.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromPercent(0.4)));
+        shine.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(1)));
+        _shine.BeginAnimation(OpacityProperty, shine);
     }
 
     /// <summary>Apaga suave e some da tela.</summary>
     public void FadeOut()
     {
         if (!IsVisible) return;
-        var a = new DoubleAnimation(0, new Duration(TimeSpan.FromMilliseconds(180)));
+        var a = new DoubleAnimation(0, new Duration(TimeSpan.FromMilliseconds(160))) { EasingFunction = new SineEase() };
         a.Completed += (_, _) => { if (Opacity < 0.01) Hide(); };
         BeginAnimation(OpacityProperty, a);
     }
