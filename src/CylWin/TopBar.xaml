@@ -58,6 +58,11 @@
 
       <!-- Direita: rede, som, notificações, relógio -->
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <!-- Bandeja: setinha abre a gaveta; ícones arrastados de lá ficam aqui -->
+        <Button x:Name="TrayButton" Style="{StaticResource BarButton}" ToolTip="Ícones da bandeja" Click="Tray_Click" Padding="6,0">
+          <TextBlock Style="{StaticResource Icon}" FontSize="11" Text="&#xE70D;"/>
+        </Button>
+        <StackPanel x:Name="TrayPinnedPanel" Orientation="Horizontal" Background="Transparent" AllowDrop="True" MinWidth="6"/>
         <Button Style="{StaticResource BarButton}" ToolTip="Rede" Click="Net_Click">
           <TextBlock x:Name="NetIcon" Style="{StaticResource Icon}" Text="&#xE701;"/>
         </Button>

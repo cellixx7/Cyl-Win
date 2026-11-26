@@ -137,6 +137,60 @@ internal static class Native
         SetProcessWorkingSetSize(GetCurrentProcess(), -1, -1);
     }
 
+    // ---------- Tela cheia ----------
+    [DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out int state);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder cls, int max);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsZoomed(IntPtr hwnd);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
+
+    /// <summary>
+    /// Tem um jogo/vídeo em tela cheia na frente? Pergunta ao Windows (D3D exclusivo, modo
+    /// apresentação, "ocupado") e confere se a janela da frente cobre o monitor inteiro (tela
+    /// cheia sem borda). Ignora a área de trabalho, a barra de tarefas e o próprio Cyl Win.
+    /// </summary>
+    public static bool ForegroundIsFullscreen(IntPtr self)
+    {
+        if (SHQueryUserNotificationState(out int state) == 0 && state is 2 or 3 or 4) return true;
+
+        IntPtr fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero || fg == self) return false;
+        var cls = new System.Text.StringBuilder(64);
+        GetClassName(fg, cls, cls.Capacity);
+        if (cls.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
+
+        // janela maximizada com barra de título não é tela cheia (ela passa um pouco da borda)
+        long style = GetWindowLongPtr(fg, -16 /*GWL_STYLE*/).ToInt64();
+        if (IsZoomed(fg) && (style & 0x00C00000 /*WS_CAPTION*/) == 0x00C00000) return false;
+
+        if (!GetWindowRect(fg, out var w)) return false;
+        var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfo(MonitorFromWindow(fg, 2 /*MONITOR_DEFAULTTONEAREST*/), ref mi)) return false;
+        var m = mi.rcMonitor;
+        return w.Left <= m.Left && w.Top <= m.Top && w.Right >= m.Right && w.Bottom >= m.Bottom;
+    }
+
     // ---------- CPU ----------
     [DllImport("kernel32.dll")]
     public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);

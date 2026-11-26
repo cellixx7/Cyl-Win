@@ -33,6 +33,10 @@ public partial class TopBar : Window
     private readonly DispatcherTimer _mouseTimer = new() { Interval = TimeSpan.FromMilliseconds(80) };
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
 
+    private readonly DispatcherTimer _fullTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private bool _fullscreen;
+    private int _hoverDelayMs = 2000;
+
     private bool _shown = true;
     private bool _pinned;
     private DateTime _leftAt = DateTime.MaxValue;
@@ -49,9 +53,8 @@ public partial class TopBar : Window
 
         _pc = new HoverPopup(PcPopup, PcButton, PcPanel, 300);
         _popups.Add(_pc);
-        PcButton.MouseEnter += (_, _) => OpenPcPopup();
-
-        VolButton.MouseEnter += (_, _) => { if (_mixer?.Popup.IsOpen != true) OpenVolumePopup(); };
+        HoverOpen(PcButton, OpenPcPopup);
+        HoverOpen(VolButton, () => { if (_mixer?.Popup.IsOpen != true) OpenVolumePopup(); });
         VolButton.MouseWheel += (_, e) => NudgeVolume(e.Delta > 0 ? 2 : -2);
 
         _mouseTimer.Tick += (_, _) => CheckMouse();
@@ -72,9 +75,13 @@ public partial class TopBar : Window
             {
                 if (e.IsAvailable) Dispatcher.BeginInvoke(() => { if (_agenda?.Configured == true) _ = RefreshAgendaAsync(force: true); });
             };
+            SetupTray();
             _notifs = new WinNotifications();
             _ = UpdateBellAsync();
             Tick();
+            _hoverDelayMs = Config.HoverDelayMs;
+            _fullTimer.Tick += (_, _) => _fullscreen = Native.ForegroundIsFullscreen(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+            _fullTimer.Start();
             _mouseTimer.Start();
             _clockTimer.Start();
             // começa visível por 3 s (para dar para ver que abriu) e depois some se o mouse não estiver nela
@@ -110,6 +117,14 @@ public partial class TopBar : Window
 
     private void CheckMouse()
     {
+        if (_trayDragging) { _leftAt = DateTime.MaxValue; return; } // arrastando um ícone da bandeja: nada fecha
+
+        // jogo ou vídeo em tela cheia: a barra some e não desce, nem fixada
+        if (_fullscreen)
+        {
+            if (_shown) SlideTo(false);
+            return;
+        }
         if (!Native.GetCursorPos(out var p)) return;
         var dpi = VisualTreeHelper.GetDpi(this);
         double x = p.X / dpi.DpiScaleX;
@@ -119,7 +134,7 @@ public partial class TopBar : Window
 
         if (!_shown)
         {
-            if (y <= 1) SlideTo(true); // encostou na borda de cima
+            if (y <= 1 || _pinned) SlideTo(true); // encostou na borda de cima (ou fixada, ao sair da tela cheia)
             return;
         }
 
@@ -148,6 +163,7 @@ public partial class TopBar : Window
     /// <summary>Mostra a barra por 3 s (usado quando o .exe é aberto de novo).</summary>
     public void ShowForAWhile()
     {
+        if (_fullscreen) return;
         if (!_shown) SlideTo(true);
         _leftAt = DateTime.Now.AddMilliseconds(3000 - HideDelayMs);
     }
@@ -206,6 +222,9 @@ public partial class TopBar : Window
 
         if (_cal?.Popup.IsOpen == true) UpdateCalendarClock();
         if (_ticks % 15 == 0) _ = UpdateBellAsync();
+        // bandeja: com a gaveta aberta, a cada 2 s; fechada, só os fixados, a cada 10 s
+        if (_tray?.Popup.IsOpen == true ? _ticks % 2 == 0 : _ticks % 10 == 0 && TrayPinnedPanel.Children.Count + Config.TrayPinned.Count > 0)
+            RefreshTray();
         if (_agenda is not null && _ticks % 60 == 0) _ = RefreshAgendaAsync();
         UpdateEventHighlight();
 

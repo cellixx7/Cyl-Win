@@ -93,6 +93,27 @@ public static class Config
         }
     }
 
+    /// <summary>Quanto tempo (ms) o mouse fica parado no ícone antes de abrir o popup por hover. Padrão 2000.</summary>
+    public static int HoverDelayMs
+    {
+        get
+        {
+            var o = Load();
+            if (o["hoverDelayMs"] is JsonValue v && v.TryGetValue(out int ms)) return Math.Clamp(ms, 0, 10000);
+            Set("hoverDelayMs", JsonValue.Create(2000)); // aparece no arquivo para dar para mudar
+            return 2000;
+        }
+    }
+
+    /// <summary>Ícones da bandeja fixados na barra, na ordem (nome do .exe, ex.: "discord.exe").</summary>
+    public static List<string> TrayPinned
+    {
+        get => Load()["trayPinned"] is JsonArray arr
+            ? arr.Select(x => x?.GetValue<string>() ?? "").Where(s => s.Length > 0).ToList()
+            : new List<string>();
+        set => Set("trayPinned", new JsonArray(value.Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()));
+    }
+
     /// <summary>Agendas da conta Google que você desmarcou no calendário do Cyl Win.</summary>
     public static HashSet<string> GoogleHiddenCalendars
     {
