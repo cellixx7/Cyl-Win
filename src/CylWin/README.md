@@ -1,11 +1,13 @@
 # Cyl Win (o app)
 
+Versão atual: **0.2**
+
 O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do zero em C# (.NET 8 + WPF), sem depender de apps de terceiros.
 
-## O que a versão 0.1 faz
+## O que a versão 0.2 faz
 
 - **Barra de vidro no topo**, centralizada, que fica escondida e desce quando o mouse encosta na borda de cima.
-- **Botão "Cyl"**: passando o mouse abre o modal do PC com CPU, temperatura, GPU, RAM, rede, tempo ligado e espaço livre no C:. Clicando abre o Gerenciador de Tarefas.
+- **Botão "Cyl"**: passando o mouse abre o modal do PC com CPU, temperatura, GPU, RAM, discos C: e D: (espaço livre e barra de ocupação) e tempo ligado. Clicando abre o Gerenciador de Tarefas.
 - **Rede, volume, notificações e relógio** na direita. Por enquanto o volume abre o mixer do Windows e o sino abre a Central de Ações; as versões próprias vêm nas próximas etapas.
 - Botão direito na barra: **Fixar barra** (não esconder) e **Sair**.
 
@@ -13,7 +15,7 @@ Os números só são medidos enquanto o modal está aberto, para o app ficar lev
 
 ## Limitações conhecidas
 
-- **Temperatura**: o Windows só entrega a temperatura do Ryzen por um driver. Sem ele o modal mostra "—". Na próxima etapa entra a biblioteca do LibreHardwareMonitor (embutida no app).
+- **Temperatura**: o Windows não entrega a temperatura do Ryzen sem driver próprio. Como o Ryzen 5600GT é uma APU (CPU e GPU no mesmo chip), o Cyl Win lê a temperatura da CPU pelo driver de vídeo da AMD que já vem instalado (`atiadlxx.dll`, a biblioteca ADL). Não precisa de driver extra nem de administrador. Em PCs sem placa ou APU AMD, o modal tenta a zona térmica ACPI e, se ela não der um valor real, mostra "—".
 - Por enquanto só no monitor principal.
 
 ## Como rodar
@@ -41,6 +43,7 @@ Crie um atalho para o `CylWin.exe` em `shell:startup` (Win+R → `shell:startup`
 | Arquivo | O que faz |
 |---|---|
 | `TopBar.xaml` / `.cs` | A barra, o modal do PC e a lógica de esconder/mostrar |
-| `SystemStats.cs` | Lê CPU, GPU, RAM, rede e temperatura do Windows |
+| `SystemStats.cs` | Lê CPU, GPU, RAM, discos e temperatura do Windows |
+| `AmdSensors.cs` | Temperatura da CPU pelo driver de vídeo da AMD (ADL) |
 | `Native.cs` | Chamadas Win32: vidro, cantos arredondados, mouse, memória |
 | `App.xaml` | Cores e estilos do Cyl Win |
