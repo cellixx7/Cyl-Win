@@ -6,7 +6,7 @@ O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do z
 
 ## O que a versão 0.6 faz
 
-- **Barra de vidro no topo**, centralizada, que fica escondida e desce quando o mouse encosta na borda de cima.
+- **Barra de vidro no topo**, centralizada, que fica escondida e desce quando o mouse fica 2 s na borda de cima.
 - **Botão "Cyl"**: com o mouse parado em cima por 2 s abre o modal do PC com CPU, temperatura, GPU, RAM, discos C: e D: (espaço livre e barra de ocupação) e tempo ligado. Clicando abre o Gerenciador de Tarefas.
 - **Miniplayer do Spotify**, ao lado de "Cyl": capa, música · artista e os botões anterior, tocar/pausar e próxima. Só aparece com o Spotify aberto. Clicando na música abre o Spotify. Usa os controles de mídia do próprio Windows, por eventos (não fica consultando).
 - **Volume**: com o mouse parado no ícone de som por 2 s abre o volume geral (0 a 100%, com botão de mudo). A rodinha do mouse em cima do ícone também muda o volume. O ícone mostra o nível e o mudo.
@@ -16,6 +16,7 @@ O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do z
 - **Notificações**: clicando no sino abre a lista das notificações da Central de Ações (ícone, app, título e há quanto tempo). Clicando numa, ela abre o texto completo com **Abrir** (abre o app) e **Dispensar**. Tem **Limpar** e o atalho para as configurações de notificação. O sino mostra quantas há.
 - **Bandeja**: a setinha à esquerda da rede abre a gaveta com os ícones da bandeja do Windows (os visíveis e os ocultos), com os cliques esquerdo, duplo e direito indo para o app como na bandeja original (o menu do Discord, por exemplo). **Arraste** um ícone da gaveta para a barra para fixá-lo ali; arraste da barra para fora (ou de volta para a gaveta) para tirar. Os fixados ficam em `trayPinned` no config.json e se atualizam sozinhos (a cada 10 s) quando o app troca o ícone.
 - **Espera do hover**: os popups que abrem ao passar o mouse só abrem depois de o mouse ficar parado 2 s em cima do ícone; um traço fino embaixo do ícone mostra a espera. Clique abre na hora. Ajuste em `hoverDelayMs` no config.json (0 = na hora).
+- **Brilho antes de descer**: encostando o mouse no topo, um brilho ciano fino acende e cresce por 2 s; completando, a barra desce. Tirou o mouse antes: o brilho apaga e nada acontece. Ajuste em `revealDelayMs` no config.json (0 = desce na hora). Abrir o .exe de novo mostra a barra na hora.
 - **Tela cheia**: com um jogo ou vídeo em tela cheia na frente (exclusivo ou janela sem borda cobrindo o monitor), a barra some e não desce, mesmo fixada. Saindo da tela cheia, volta ao normal.
 - **Agenda por link e por conta**: dá para usar os links iCal (nunca expiram) e o login do Google juntos. Com login, as agendas da conta aparecem com caixinha para escolher; a que já vem por link não é baixada de novo. Se o login vencer, os eventos ficam com a última cópia, a hora fica âmbar e aparece **Entrar de novo**.
 - **Alfinete** na direita: fixa a barra (não esconde). Fica lembrado entre aberturas. Também está no botão direito da barra, junto com **Sair**.

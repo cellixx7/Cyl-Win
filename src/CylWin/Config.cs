@@ -105,6 +105,18 @@ public static class Config
         }
     }
 
+    /// <summary>Quanto tempo (ms) o mouse fica no topo da tela, com o brilho carregando, antes de a barra descer. Padrão 2000.</summary>
+    public static int RevealDelayMs
+    {
+        get
+        {
+            var o = Load();
+            if (o["revealDelayMs"] is JsonValue v && v.TryGetValue(out int ms)) return Math.Clamp(ms, 0, 10000);
+            Set("revealDelayMs", JsonValue.Create(2000));
+            return 2000;
+        }
+    }
+
     /// <summary>Ícones da bandeja fixados na barra, na ordem (nome do .exe, ex.: "discord.exe").</summary>
     public static List<string> TrayPinned
     {

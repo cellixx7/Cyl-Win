@@ -36,6 +36,9 @@ public partial class TopBar : Window
     private readonly DispatcherTimer _fullTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private bool _fullscreen;
     private int _hoverDelayMs = 2000;
+    private int _revealDelayMs = 2000;
+    private DateTime? _revealStart;
+    private RevealGlow? _glow;
 
     private bool _shown = true;
     private bool _pinned;
@@ -80,6 +83,7 @@ public partial class TopBar : Window
             _ = UpdateBellAsync();
             Tick();
             _hoverDelayMs = Config.HoverDelayMs;
+            _revealDelayMs = Config.RevealDelayMs;
             _fullTimer.Tick += (_, _) => _fullscreen = Native.ForegroundIsFullscreen(new System.Windows.Interop.WindowInteropHelper(this).Handle);
             _fullTimer.Start();
             _mouseTimer.Start();
@@ -122,6 +126,7 @@ public partial class TopBar : Window
         // jogo ou vídeo em tela cheia: a barra some e não desce, nem fixada
         if (_fullscreen)
         {
+            if (_revealStart is not null) { _revealStart = null; _glow?.FadeOut(); }
             if (_shown) SlideTo(false);
             return;
         }
@@ -134,7 +139,26 @@ public partial class TopBar : Window
 
         if (!_shown)
         {
-            if (y <= 1 || _pinned) SlideTo(true); // encostou na borda de cima (ou fixada, ao sair da tela cheia)
+            if (_pinned) { SlideTo(true); return; } // fixada (por exemplo, ao sair da tela cheia)
+
+            // encostou na borda de cima: o brilho "carrega" e, completando, a barra desce
+            if (y <= 1)
+            {
+                if (_revealDelayMs <= 0) { SlideTo(true); return; }
+                if (_revealStart is null)
+                {
+                    _revealStart = DateTime.Now;
+                    _glow ??= new RevealGlow(Width);
+                    _glow.Charge(Left, _revealDelayMs);
+                }
+                else if ((DateTime.Now - _revealStart.Value).TotalMilliseconds >= _revealDelayMs)
+                    SlideTo(true);
+            }
+            else if (_revealStart is not null)
+            {
+                _revealStart = null;
+                _glow?.FadeOut();
+            }
             return;
         }
 
@@ -171,6 +195,7 @@ public partial class TopBar : Window
     private void SlideTo(bool show)
     {
         _shown = show;
+        if (_revealStart is not null) { _revealStart = null; _glow?.FadeOut(); }
         _leftAt = DateTime.MaxValue;
         if (!show)
         {
