@@ -93,6 +93,15 @@ public static class Config
         }
     }
 
+    /// <summary>Agendas da conta Google que você desmarcou no calendário do Cyl Win.</summary>
+    public static HashSet<string> GoogleHiddenCalendars
+    {
+        get => Load()["googleHiddenCalendars"] is JsonArray arr
+            ? arr.Select(x => x?.GetValue<string>() ?? "").Where(s => s.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        set => Set("googleHiddenCalendars", new JsonArray(value.Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()));
+    }
+
     /// <summary>Adiciona um link iCal (sem repetir). Devolve false se não conseguiu gravar.</summary>
     public static bool AddIcsUrl(string url)
     {

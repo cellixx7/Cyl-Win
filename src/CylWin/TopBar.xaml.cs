@@ -66,7 +66,7 @@ public partial class TopBar : Window
             Config.EnsureFile();
             SetPinned(Config.Pinned, save: false);
             // a agenda só roda em segundo plano se o usuário colou um link do Google Agenda
-            if (GoogleCalendar.LoggedIn || Config.GoogleIcsUrls.Count > 0) { _agenda = new Agenda(); _ = RefreshAgendaAsync(); }
+            if (GoogleCalendar.LoggedIn || GoogleCalendar.Expired || Config.GoogleIcsUrls.Count > 0) { _agenda = new Agenda(); _ = RefreshAgendaAsync(); }
             // internet voltou: sincroniza a agenda na hora
             System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += (_, e) =>
             {

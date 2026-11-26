@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -169,52 +169,67 @@ public partial class TopBar
 
     private bool _loggingIn;
 
-    /// <summary>Rodapé da agenda: "Entrar com Google" sem login; com login, a conta, o estado e Sair.</summary>
+    /// <summary>
+    /// Rodapé da agenda, com as duas fontes lado a lado: a conta Google (login, que vê também
+    /// agendas de outras pessoas) e os links iCal (que nunca expiram). Dá para usar as duas.
+    /// </summary>
     private void ShowAgendaSetup()
     {
         _calSetup!.Children.Clear();
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 2, 0, 0) };
+        _calSetup.Children.Add(Caption("GOOGLE AGENDA"));
 
+        // ---- conta Google ----
+        var account = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 2, 0, 0) };
         if (GoogleCalendar.LoggedIn)
         {
-            string status = _agenda?.Offline == true
-                ? $"offline · atualizado às {_agenda.LastSync:HH:mm}"
-                : _agenda?.LastSync is { } t ? $"atualizado às {t:HH:mm}" : "sincronizando…";
-            _calSetup.Children.Add(Soft($"{GoogleCalendar.Account ?? "Conta Google"} · {status}", 11));
-            buttons.Children.Add(TextButton("Atualizar", () => _ = RefreshAgendaAsync(force: true)));
-            buttons.Children.Add(TextButton("Sair da conta", () =>
+            _calSetup.Children.Add(Soft($"{GoogleCalendar.Account ?? "Conta Google"} · {SyncStatus()}", 11));
+            var viaIcs = Agenda.IcsCalendarIds();
+            var hidden = Config.GoogleHiddenCalendars;
+            foreach (var cal in _agenda?.Google.Calendars ?? Array.Empty<GoogleCalendar.CalendarInfo>())
+            {
+                bool byLink = viaIcs.Contains(cal.Id);
+                bool on = !byLink && !hidden.Contains(cal.Id);
+                _calSetup.Children.Add(CalendarToggle(cal, on, byLink));
+            }
+            account.Children.Add(TextButton("Atualizar", () => _ = RefreshAgendaAsync(force: true)));
+            account.Children.Add(TextButton("Sair da conta", () =>
             {
                 _agenda?.Google.Logout();
-                _agenda?.ClearCache();
+                _ = RefreshAgendaAsync(force: true); // tira os eventos da conta e mantém os dos links
                 ShowMonth(_calMonthShown);
             }));
         }
+        else if (_loggingIn)
+            _calSetup.Children.Add(Soft("Termine o login no navegador que abriu…", 11));
+        else if (GoogleCalendar.Expired)
+        {
+            var warn = Soft($"Login do Google expirou ({GoogleCalendar.Account}). Os eventos da conta são da última cópia.", 11);
+            warn.Foreground = Brush("Warm");
+            _calSetup.Children.Add(warn);
+            if (GoogleCalendar.HasClient) account.Children.Add(TextButton("Entrar de novo", () => _ = LoginGoogleAsync()));
+            account.Children.Add(TextButton("Esquecer conta", () =>
+            {
+                _agenda?.Google.Logout();
+                _ = RefreshAgendaAsync(force: true);
+                ShowMonth(_calMonthShown);
+            }));
+        }
+        else if (GoogleCalendar.HasClient)
+            account.Children.Add(TextButton("Entrar com Google", () => _ = LoginGoogleAsync()));
         else
         {
-            ShowIcsSetup(buttons);
-            return;
+            _calSetup.Children.Add(Soft("Para entrar com a conta, falta o google-client.json na pasta do Cyl Win.", 11));
+            account.Children.Add(TextButton("Abrir pasta", () =>
+            {
+                System.IO.Directory.CreateDirectory(Config.Folder);
+                try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Config.Folder}\"") { UseShellExecute = true }); } catch { }
+            }));
+            account.Children.Add(TextButton("Como configurar", OpenSetupHelp));
         }
-        if (_agenda?.Error is { } err) _calSetup.Children.Add(Soft(err, 11));
-        _calSetup.Children.Add(buttons);
-    }
+        if (account.Children.Count > 0) _calSetup.Children.Add(account);
 
-    // ---- agenda pelo link secreto iCal (caminho principal, sem login) ----
-
-    private string? _icsMessage;   // resultado do último "Colar link"
-    private bool _icsTesting, _icsHelpOpen;
-
-    /// <summary>
-    /// Sem login: as agendas pelo endereço secreto iCal. O link entra pelo botão "Colar link"
-    /// (lê a área de transferência), porque a barra não rouba o foco do teclado de outros apps.
-    /// </summary>
-    private void ShowIcsSetup(StackPanel buttons)
-    {
+        // ---- links iCal ----
         var urls = Config.GoogleIcsUrls;
-        _calSetup!.Children.Add(Caption("GOOGLE AGENDA"));
-
-        if (urls.Count == 0)
-            _calSetup.Children.Add(Soft("Copie o endereço secreto iCal da sua agenda e clique em \"Colar link\"."));
-
         foreach (var url in urls)
         {
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
@@ -222,7 +237,6 @@ public partial class TopBar
             {
                 Config.RemoveIcsUrl(url);
                 _icsMessage = null;
-                if (Config.GoogleIcsUrls.Count == 0) _agenda?.ClearCache();
                 _ = RefreshAgendaAsync(force: true);
                 ShowMonth(_calMonthShown);
             });
@@ -230,44 +244,68 @@ public partial class TopBar
             row.Children.Add(remove);
             row.Children.Add(new TextBlock
             {
-                Text = MaskUrl(url), FontSize = 11, Foreground = Brush("InkSoft"),
+                Text = "link · " + MaskUrl(url), FontSize = 11, Foreground = Brush("InkSoft"),
                 VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
             });
             _calSetup.Children.Add(row);
         }
+        if (urls.Count > 0 && !GoogleCalendar.LoggedIn) _calSetup.Children.Add(Soft(SyncStatus(), 11));
 
-        if (urls.Count > 0)
-        {
-            string status = _agenda?.Offline == true ? $"offline · atualizado às {_agenda.LastSync:HH:mm}"
-                : _agenda?.LastSync is { } t ? $"atualizado às {t:HH:mm}" : "sincronizando…";
-            _calSetup.Children.Add(Soft(status, 11));
-        }
         if (_icsTesting) _calSetup.Children.Add(Soft("Conferindo o link…", 11));
         else if (_icsMessage is { } msg) _calSetup.Children.Add(Soft(msg, 11));
         else if (_agenda?.Error is { } err) _calSetup.Children.Add(Soft(err, 11));
 
-        buttons.Children.Add(TextButton(urls.Count == 0 ? "Colar link" : "+ outra agenda", () => _ = PasteIcsAsync()));
-        if (urls.Count > 0) buttons.Children.Add(TextButton("Atualizar", () => _ = RefreshAgendaAsync(force: true)));
-        buttons.Children.Add(TextButton("Onde acho o link?", () => { _icsHelpOpen = !_icsHelpOpen; ShowAgendaSetup(); }));
-        _calSetup.Children.Add(buttons);
+        var links = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 2, 0, 0) };
+        links.Children.Add(TextButton(urls.Count == 0 ? "Colar link iCal" : "+ outro link", () => _ = PasteIcsAsync()));
+        if (urls.Count > 0 && !GoogleCalendar.LoggedIn) links.Children.Add(TextButton("Atualizar", () => _ = RefreshAgendaAsync(force: true)));
+        links.Children.Add(TextButton("Onde acho o link?", () => { _icsHelpOpen = !_icsHelpOpen; ShowAgendaSetup(); }));
+        _calSetup.Children.Add(links);
 
         if (_icsHelpOpen)
             _calSetup.Children.Add(Soft("1. Abra o Google Agenda no navegador e vá em Configurações (engrenagem).\n" +
                                         "2. Na esquerda, clique na sua agenda e desça até \"Integrar agenda\".\n" +
-                                        "3. Copie o \"Endereço secreto no formato iCal\" e clique em \"Colar link\" aqui.\n" +
+                                        "3. Copie o \"Endereço secreto no formato iCal\" e clique em \"Colar link iCal\" aqui.\n" +
                                         "Agenda de outra pessoa, sem endereço secreto: copie o \"ID da agenda\" ou o \"URL público\" " +
-                                        "(só funciona se a agenda for pública).\n" +
+                                        "(só funciona se a agenda for pública); se não for, use \"Entrar com Google\".\n" +
                                         "Não compartilhe o endereço secreto: ele dá acesso de leitura à agenda.", 11));
-
-        // login com a conta: opção secundária, só se o google-client.json existir
-        if (GoogleCalendar.HasClient)
-        {
-            var alt = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 4, 0, 0), Opacity = 0.7 };
-            if (_loggingIn) _calSetup.Children.Add(Soft("Termine o login no navegador que abriu…", 11));
-            else alt.Children.Add(TextButton("ou entre com a conta", () => _ = LoginGoogleAsync()));
-            _calSetup.Children.Add(alt);
-        }
     }
+
+    private string SyncStatus() =>
+        _agenda?.Offline == true ? $"offline · atualizado às {_agenda.LastSync:HH:mm}"
+        : _agenda?.LastSync is { } t ? $"atualizado às {t:HH:mm}" : "sincronizando…";
+
+    /// <summary>Uma agenda da conta com caixinha: marcada aparece no calendário.</summary>
+    private UIElement CalendarToggle(GoogleCalendar.CalendarInfo cal, bool on, bool byLink)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(new TextBlock
+        {
+            Style = (Style)FindResource("Icon"), FontSize = 12, Margin = new Thickness(0, 0, 8, 0),
+            Text = on ? "" : "", // caixa marcada / vazia
+            Foreground = EventBrush(new AgendaEvent("", default, default, false, "", "") { Color = cal.Color }),
+        });
+        row.Children.Add(new TextBlock
+        {
+            Text = byLink ? $"{cal.Name} (pelo link)" : cal.Name, FontSize = 12,
+            Foreground = Brush(on ? "Ink" : "InkSoft"), MaxWidth = 250, TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        var b = new Button { Style = (Style)FindResource("SmallButton"), Content = row, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 0, 0, 0), IsEnabled = !byLink };
+        if (byLink) b.ToolTip = "Essa agenda já vem por link iCal; para não duplicar, ela não é baixada pela conta.";
+        b.Click += (_, _) =>
+        {
+            var hidden = Config.GoogleHiddenCalendars;
+            if (!hidden.Remove(cal.Id)) hidden.Add(cal.Id);
+            Config.GoogleHiddenCalendars = hidden;
+            _ = RefreshAgendaAsync(force: true);
+            ShowAgendaSetup();
+        };
+        return b;
+    }
+
+    // ---- agenda pelo link secreto iCal ----
+
+    private string? _icsMessage;   // resultado do último "Colar link"
+    private bool _icsTesting, _icsHelpOpen;
 
     private async Task PasteIcsAsync()
     {
@@ -382,18 +420,23 @@ public partial class TopBar
     private async Task RefreshAgendaAsync(bool force = false)
     {
         if (_agenda is null) return;
+        bool wasLoggedIn = GoogleCalendar.LoggedIn;
         if (!await _agenda.RefreshAsync(force)) return;
         if (_cal?.Popup.IsOpen == true) ShowMonth(_calMonthShown);
         UpdateEventHighlight();
+        if (wasLoggedIn && GoogleCalendar.Expired) ShowForAWhile(); // o login venceu agora: mostra a barra com o aviso
     }
 
     /// <summary>10 min antes de um evento, a hora da barra fica em âmbar e o tooltip diz o que vem.</summary>
     private void UpdateEventHighlight()
     {
         var ev = _agenda?.StartingWithin(TimeSpan.FromMinutes(10));
-        ClockText.Foreground = Brush(ev is null ? "Ink" : "Warm");
-        ClockButton.ToolTip = ev is null || _cal?.Popup.IsOpen == true ? (_cal?.Popup.IsOpen == true ? null : "Calendário")
-            : $"Em {Math.Max(1, (int)Math.Ceiling((ev.Start - DateTime.Now).TotalMinutes))} min: {ev.Title}";
+        bool expired = GoogleCalendar.Expired;
+        ClockText.Foreground = Brush(ev is null && !expired ? "Ink" : "Warm");
+        ClockButton.ToolTip = _cal?.Popup.IsOpen == true ? null
+            : ev is not null ? $"Em {Math.Max(1, (int)Math.Ceiling((ev.Start - DateTime.Now).TotalMinutes))} min: {ev.Title}"
+            : expired ? "Login do Google expirou. Clique para entrar de novo."
+            : "Calendário";
     }
 
     // ---------------- notificações ----------------

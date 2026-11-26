@@ -37,6 +37,12 @@ public sealed class GoogleCalendar
     public static bool LoggedIn => File.Exists(TokenPath);
     public static string? Account => Config.GoogleAccount;
 
+    /// <summary>
+    /// O login venceu (no modo "Testando" do Google, a cada 7 dias) ou foi cancelado: a conta
+    /// continua lembrada, sem a chave. Os eventos da última cópia seguem na tela.
+    /// </summary>
+    public static bool Expired => !LoggedIn && Config.GoogleAccount is not null;
+
     private static (string id, string secret) Client => Config.GoogleClient ?? ("", "");
 
     // ---------------- login ----------------
@@ -124,11 +130,21 @@ public sealed class GoogleCalendar
 
     // ---------------- eventos ----------------
 
-    /// <summary>Eventos de todas as agendas que você vê (marcadas no Google Agenda), entre from e to.</summary>
-    public async Task<List<AgendaEvent>> EventsAsync(DateTime from, DateTime to)
+    public sealed record CalendarInfo(string Id, string Name, string? Color);
+
+    /// <summary>As agendas da conta (da última sincronização), para escolher quais mostrar.</summary>
+    public IReadOnlyList<CalendarInfo> Calendars { get; private set; } = Array.Empty<CalendarInfo>();
+
+    /// <summary>
+    /// Eventos das agendas que você vê no Google Agenda e que include(id) aceita, entre from e to.
+    /// Devolve null se o login não vale mais (expirou ou foi cancelado).
+    /// </summary>
+    public async Task<List<AgendaEvent>?> EventsAsync(DateTime from, DateTime to, Func<string, bool> include)
     {
-        var token = await AccessTokenAsync() ?? throw new InvalidOperationException("sem login");
+        var token = await AccessTokenAsync();
+        if (token is null) return null;
         var list = new List<AgendaEvent>();
+        var calendars = new List<CalendarInfo>();
 
         using var cals = await GetJsonAsync("https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader", token);
         foreach (var cal in cals.RootElement.GetProperty("items").EnumerateArray())
@@ -138,6 +154,8 @@ public sealed class GoogleCalendar
             string? color = cal.TryGetProperty("backgroundColor", out var bg) ? bg.GetString() : null;
             string calName = cal.TryGetProperty("summaryOverride", out var so) ? so.GetString() ?? ""
                 : cal.TryGetProperty("summary", out var sm) ? sm.GetString() ?? "" : "";
+            calendars.Add(new CalendarInfo(id, calName.Length > 0 ? calName : id, color));
+            if (!include(id)) continue;
             string? page = null;
             do
             {
@@ -148,10 +166,11 @@ public sealed class GoogleCalendar
                     (page is null ? "" : $"&pageToken={Uri.EscapeDataString(page)}");
                 using var doc = await GetJsonAsync(url, token);
                 foreach (var ev in doc.RootElement.GetProperty("items").EnumerateArray())
-                    if (ToEvent(ev) is { } e) list.Add(e with { Color = color, Calendar = calName });
+                    if (ToEvent(ev) is { } e) list.Add(e with { Color = color, Calendar = calName, FromGoogle = true });
                 page = doc.RootElement.TryGetProperty("nextPageToken", out var np) ? np.GetString() : null;
             } while (page is not null);
         }
+        Calendars = calendars;
         return list;
     }
 

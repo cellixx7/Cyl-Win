@@ -12,6 +12,8 @@ public sealed record AgendaEvent(string Title, DateTime Start, DateTime End, boo
     /// <summary>Cor da agenda no Google (ex.: "#9fe1e7"); null para eventos do link iCal.</summary>
     public string? Color { get; init; }
     public string Calendar { get; init; } = "";
+    /// <summary>Veio pelo login (e não por link iCal): fica no cache se o login expirar.</summary>
+    public bool FromGoogle { get; init; }
 }
 
 /// <summary>
@@ -52,7 +54,22 @@ public sealed class Agenda
 
     public GoogleCalendar Google { get; } = new();
     public IReadOnlyList<AgendaEvent> Events { get; private set; } = Array.Empty<AgendaEvent>();
-    public bool Configured => GoogleCalendar.LoggedIn || Config.GoogleIcsUrls.Count > 0;
+    public bool Configured => GoogleCalendar.LoggedIn || GoogleCalendar.Expired || Config.GoogleIcsUrls.Count > 0;
+
+    /// <summary>
+    /// IDs das agendas que já chegam por link iCal. O link do Google tem o ID no caminho:
+    /// .../calendar/ical/&lt;ID&gt;/private-xxx/basic.ics (o ID da agenda principal é o e-mail).
+    /// </summary>
+    public static HashSet<string> IcsCalendarIds()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var url in Config.GoogleIcsUrls)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(url, "/calendar/ical/([^/]+)/");
+            if (m.Success) set.Add(Uri.UnescapeDataString(m.Groups[1].Value));
+        }
+        return set;
+    }
     public bool Offline { get; private set; }
     public DateTime? LastSync { get; private set; }
     public string? Error { get; private set; }
@@ -86,12 +103,7 @@ public sealed class Agenda
             var to = DateTime.Today.AddDays(90);
             var all = new List<AgendaEvent>();
 
-            if (GoogleCalendar.LoggedIn)
-            {
-                // O Google já expande as repetições (singleEvents). Baixar a janela toda a cada
-                // 5 min dá poucos KB; o syncToken do Google não aceita janela de datas.
-                all.AddRange(await Google.EventsAsync(from, to));
-            }
+            // Os links iCal vêm primeiro e não dependem do login: se o Google cair, eles seguem.
             using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) })
             {
                 foreach (var url in Config.GoogleIcsUrls)
@@ -100,6 +112,20 @@ public sealed class Agenda
                     all.AddRange(IcsParser.Parse(ics, from, to));
                 }
             }
+
+            if (GoogleCalendar.LoggedIn)
+            {
+                // O Google já expande as repetições (singleEvents). Baixar a janela toda a cada
+                // 5 min dá poucos KB; o syncToken do Google não aceita janela de datas.
+                // Agendas que já vêm por link iCal ficam de fora para não duplicar.
+                var viaIcs = IcsCalendarIds();
+                var hidden = Config.GoogleHiddenCalendars;
+                var google = await Google.EventsAsync(from, to, id => !viaIcs.Contains(id) && !hidden.Contains(id));
+                if (google is null) all.AddRange(Events.Where(e => e.FromGoogle)); // login expirou agora: fica a última cópia
+                else all.AddRange(google);
+            }
+            else if (GoogleCalendar.Expired)
+                all.AddRange(Events.Where(e => e.FromGoogle)); // expirado: mostra a última cópia até entrar de novo
 
             Events = all.OrderBy(e => e.Start).ToList();
             Error = null;
@@ -114,9 +140,7 @@ public sealed class Agenda
             bool network = ex is HttpRequestException or TaskCanceledException or System.Net.Sockets.SocketException;
             Offline = network;
             // sem internet não é erro: o calendário só mostra "offline · atualizado às ..."
-            Error = network ? null
-                : !GoogleCalendar.LoggedIn && Config.GoogleIcsUrls.Count == 0 ? "O acesso ao Google expirou. Entre de novo."
-                : "Não consegui sincronizar a agenda agora.";
+            Error = network ? null : "Não consegui sincronizar a agenda agora.";
             _loadedAt = DateTime.Now - SyncEvery + TimeSpan.FromMinutes(1); // tenta de novo em 1 min
             return true;
         }
