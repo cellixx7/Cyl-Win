@@ -90,6 +90,8 @@ public partial class TopBar : Window
             _clockTimer.Start();
             // começa visível por 3 s (para dar para ver que abriu) e depois some se o mouse não estiver nela
             _leftAt = DateTime.Now.AddMilliseconds(3000 - HideDelayMs);
+            _glow = new RevealGlow(Width);
+            _glow.Hold(Left, new System.Windows.Interop.WindowInteropHelper(this).Handle); // a barra começa à vista
             if (Environment.GetCommandLineArgs().Contains(SelfUpdate.UpdatedArg))
                 ShowStatus($"Atualizado para {SelfUpdate.Version}", 3);
 
@@ -197,7 +199,14 @@ public partial class TopBar : Window
     private void SlideTo(bool show)
     {
         _shown = show;
-        if (_revealStart is not null) { _revealStart = null; _glow?.FadeOut(); }
+        _revealStart = null;
+        // o brilho do topo fica aceso enquanto a barra está à vista e some junto com ela
+        if (show)
+        {
+            _glow ??= new RevealGlow(Width);
+            _glow.Hold(Left, new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        }
+        else _glow?.FadeOut();
         _leftAt = DateTime.MaxValue;
         if (!show)
         {

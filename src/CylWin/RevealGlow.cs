@@ -101,6 +101,37 @@ internal sealed class RevealGlow : Window
         _shine.BeginAnimation(OpacityProperty, shine);
     }
 
+    /// <summary>
+    /// A barra desceu: o brilho fica aceso embaixo dela. Se a carga ainda está terminando, deixa
+    /// terminar (as animações param no aceso); se não havia brilho, acende rapidinho.
+    /// </summary>
+    public void Hold(double left, IntPtr bar)
+    {
+        Left = left;
+        if (!IsVisible || Opacity < 0.05)
+        {
+            // não houve carga (barra aberta pelo .exe, fixada, saindo da tela cheia): acende já em repouso
+            if (!IsVisible) Show();
+            _lineScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            _lineScale.ScaleX = 1;
+            _halo.BeginAnimation(OpacityProperty, null);
+            _halo.Opacity = 1;
+            _haloScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            _haloScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            _haloScale.ScaleX = _haloScale.ScaleY = 1;
+        }
+        // repouso: um pouco mais apagado, sem o reflexo
+        BeginAnimation(OpacityProperty, new DoubleAnimation(0.7, new Duration(TimeSpan.FromMilliseconds(350))) { EasingFunction = new SineEase() });
+
+        // fica atrás da barra
+        var me = new WindowInteropHelper(this).Handle;
+        if (me != IntPtr.Zero && bar != IntPtr.Zero)
+            SetWindowPos(me, bar, 0, 0, 0, 0, 0x0001 /*NOSIZE*/ | 0x0002 /*NOMOVE*/ | 0x0010 /*NOACTIVATE*/);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
     /// <summary>Apaga suave e some da tela.</summary>
     public void FadeOut()
     {
