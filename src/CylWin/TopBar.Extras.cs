@@ -204,7 +204,11 @@ public partial class TopBar
                 buttons.Children.Add(TextButton("Entrar com Google", () => _ = LoginGoogleAsync()));
             buttons.Children.Add(TextButton("Como configurar", OpenSetupHelp));
             if (!GoogleCalendar.HasClient)
-                buttons.Children.Add(TextButton("Abrir pasta", () => Run(Config.Folder)));
+                buttons.Children.Add(TextButton("Abrir pasta", () =>
+                {
+                    System.IO.Directory.CreateDirectory(Config.Folder);
+                    try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Config.Folder}\"") { UseShellExecute = true }); } catch { }
+                }));
             if (Config.GoogleIcsUrls.Count > 0)
                 buttons.Children.Add(TextButton("Atualizar", () => _ = RefreshAgendaAsync(force: true)));
         }

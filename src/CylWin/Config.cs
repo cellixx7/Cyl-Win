@@ -30,8 +30,8 @@ public static class Config
     /// <summary>Cria o arquivo com os campos vazios se ainda não existir.</summary>
     public static void EnsureFile()
     {
+        Directory.CreateDirectory(Folder); // a pasta precisa existir antes de config, cache e token
         if (File.Exists(FilePath)) return;
-        Directory.CreateDirectory(Folder);
         var o = new JsonObject { ["pinned"] = false, ["googleIcsUrls"] = new JsonArray() };
         File.WriteAllText(FilePath, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
     }
