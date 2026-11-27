@@ -35,7 +35,7 @@ public partial class TopBar : Window
 
     private readonly DispatcherTimer _fullTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private bool _fullscreen;
-    private int _hoverDelayMs = 2000;
+    private int _hoverDelayMs = 500;
     private int _revealDelayMs = 500;
     private DateTime? _revealStart;
     private RevealGlow? _glow;
@@ -83,6 +83,7 @@ public partial class TopBar : Window
             _ = UpdateBellAsync();
             Tick();
             _hoverDelayMs = Config.HoverDelayMs;
+            NetButton.Visibility = Config.ShowNetworkIcon ? Visibility.Visible : Visibility.Collapsed;
             _revealDelayMs = Config.RevealDelayMs;
             _fullTimer.Tick += (_, _) => _fullscreen = Native.ForegroundIsFullscreen(new System.Windows.Interop.WindowInteropHelper(this).Handle);
             _fullTimer.Start();
@@ -245,7 +246,7 @@ public partial class TopBar : Window
         ClockText.Text = now.ToString("HH:mm", PtBr);
         DateText.Text = now.ToString("ddd d MMM", PtBr).Replace(".", "");
 
-        if (_ticks++ % 5 == 0) // a rede muda pouco: confere a cada 5 s
+        if (_ticks++ % 5 == 0 && NetButton.Visibility == Visibility.Visible) // a rede muda pouco: confere a cada 5 s
         {
             NetIcon.Text = SystemStats.IsWifi() ? "" : "";
             NetIcon.Opacity = SystemStats.IsOnline() ? 1 : 0.4;

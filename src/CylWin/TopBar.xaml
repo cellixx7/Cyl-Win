@@ -64,7 +64,7 @@
           <TextBlock Style="{StaticResource Icon}" FontSize="11" Text="&#xE70D;"/>
         </Button>
         <StackPanel x:Name="TrayPinnedPanel" Orientation="Horizontal" Background="Transparent" AllowDrop="True" MinWidth="6"/>
-        <Button Style="{StaticResource BarButton}" ToolTip="Rede" Click="Net_Click">
+        <Button x:Name="NetButton" Style="{StaticResource BarButton}" ToolTip="Rede" Click="Net_Click" Visibility="Collapsed">
           <TextBlock x:Name="NetIcon" Style="{StaticResource Icon}" Text="&#xE701;"/>
         </Button>
         <Button x:Name="VolButton" Style="{StaticResource BarButton}" Click="Volume_Click">

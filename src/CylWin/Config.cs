@@ -93,15 +93,37 @@ public static class Config
         }
     }
 
+    /// <summary>Mostrar o ícone de rede na barra (padrão: não).</summary>
+    public static bool ShowNetworkIcon
+    {
+        get
+        {
+            if (Load()["showNetworkIcon"] is JsonValue v && v.TryGetValue(out bool b)) return b;
+            Set("showNetworkIcon", JsonValue.Create(false)); // aparece no arquivo para dar para ligar
+            return false;
+        }
+    }
+
     /// <summary>Quanto tempo (ms) o mouse fica parado no ícone antes de abrir o popup por hover. Padrão 2000.</summary>
     public static int HoverDelayMs
     {
         get
         {
             var o = Load();
-            if (o["hoverDelayMs"] is JsonValue v && v.TryGetValue(out int ms)) return Math.Clamp(ms, 0, 10000);
-            Set("hoverDelayMs", JsonValue.Create(2000)); // aparece no arquivo para dar para mudar
-            return 2000;
+            if (o["hoverDelayMs"] is JsonValue v && v.TryGetValue(out int ms))
+            {
+                // até a 0.6.3 o padrão era 2000; passou a 0,5 s (troca uma vez só)
+                if (ms == 2000 && o["hoverMigrated"] is null)
+                {
+                    Set("hoverDelayMs", JsonValue.Create(500));
+                    Set("hoverMigrated", JsonValue.Create(true));
+                    return 500;
+                }
+                return Math.Clamp(ms, 0, 10000);
+            }
+            Set("hoverDelayMs", JsonValue.Create(500)); // aparece no arquivo para dar para mudar
+            Set("hoverMigrated", JsonValue.Create(true));
+            return 500;
         }
     }
 
