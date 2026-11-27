@@ -28,12 +28,17 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Bg" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
+            <Border x:Name="Bg" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
               <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
+              <!-- hover discreto: sem fundo, só um contorno fino bem leve -->
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bg" Property="Background" Value="{StaticResource Hover}"/>
+                <Setter TargetName="Bg" Property="BorderBrush" Value="#2EFFFFFF"/>
+              </Trigger>
+              <!-- itens que abrem modal por hover: nem isso, a borda que se preenche é desenhada à parte -->
+              <Trigger Property="Tag" Value="hover-border">
+                <Setter TargetName="Bg" Property="BorderBrush" Value="Transparent"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>

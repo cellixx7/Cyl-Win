@@ -25,6 +25,8 @@ public partial class TopBar
             if (bar is not null) { AdornerLayer.GetAdornerLayer(anchor)?.Remove(bar); bar = null; }
         }
 
+        anchor.Tag = "hover-border"; // o estilo tira o fundo claro de hover desses itens
+
         anchor.MouseEnter += (_, _) =>
         {
             Cancel();
@@ -66,12 +68,38 @@ public partial class TopBar
         {
             var size = AdornedElement.RenderSize;
             double k = Math.Clamp(_p, 0, 1);
-            // só a borda do item, clareando aos poucos (um ciano bem claro, quase branco)
+            if (k <= 0) return;
+            // a borda se preenche: começa embaixo, no meio, e corre pelos dois lados até
+            // se encontrar em cima, clareando enquanto anda (ciano bem claro, quase branco)
             var light = Color.FromRgb(
                 (byte)(_c.R + (255 - _c.R) * 0.6), (byte)(_c.G + (255 - _c.G) * 0.6), (byte)(_c.B + (255 - _c.B) * 0.6));
-            var pen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(k * 190), light.R, light.G, light.B)), 1);
-            var rect = new Rect(1.5, 3.5, Math.Max(0, size.Width - 3), Math.Max(0, size.Height - 7));
-            dc.DrawRoundedRectangle(null, pen, rect, 9, 9);
+            const double t = 1.5;
+            var pen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(110 + k * 130), light.R, light.G, light.B)), t)
+            {
+                StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round,
+            };
+            var r = new Rect(1.5, 2.5, Math.Max(0, size.Width - 3), Math.Max(0, size.Height - 5));
+            double rad = Math.Min(8, r.Height / 2);
+
+            // meia volta (de baixo no meio até em cima no meio), desenhada para a direita e espelhada
+            var half = new PathGeometry(new[]
+            {
+                new PathFigure(new Point(r.Left + r.Width / 2, r.Bottom), new PathSegment[]
+                {
+                    new LineSegment(new Point(r.Right - rad, r.Bottom), true),
+                    new ArcSegment(new Point(r.Right, r.Bottom - rad), new Size(rad, rad), 0, false, SweepDirection.Counterclockwise, true),
+                    new LineSegment(new Point(r.Right, r.Top + rad), true),
+                    new ArcSegment(new Point(r.Right - rad, r.Top), new Size(rad, rad), 0, false, SweepDirection.Counterclockwise, true),
+                    new LineSegment(new Point(r.Left + r.Width / 2, r.Top), true),
+                }, false),
+            });
+            double length = (r.Width / 2 - rad) * 2 + (r.Height - 2 * rad) + Math.PI * rad;
+            pen.DashStyle = new DashStyle(new[] { k * length / t, length / t + 10 }, 0);
+
+            dc.DrawGeometry(null, pen, half);
+            dc.PushTransform(new ScaleTransform(-1, 1, r.Left + r.Width / 2, 0));
+            dc.DrawGeometry(null, pen, half);
+            dc.Pop();
         }
     }
 }
