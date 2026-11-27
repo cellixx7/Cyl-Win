@@ -65,17 +65,26 @@ internal sealed class ConfirmDialog : Window
             Padding = new Thickness(20, 16, 20, 16), MinWidth = 340, Child = body,
         };
 
+        // a barra não pega o foco, então o diálogo pode abrir sem ele: clicar fora, Esc ou
+        // outra janela na frente cancelam pelos ganchos, não só pelo Deactivated
+        var border = (FrameworkElement)Content;
+        _outside = new OutsideClick(p => TopBar.Inside(border, p), () => Answer(false));
+
         SourceInitialized += (_, _) => Native.EnableBlur(new WindowInteropHelper(this).Handle);
-        Loaded += (_, _) => { Activate(); cancel.Focus(); };
+        Loaded += (_, _) => { Activate(); cancel.Focus(); _outside.Start(); };
         Deactivated += (_, _) => { if (!_answered) Answer(false); }; // clicou fora: cancela
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Answer(false); };
+        Closed += (_, _) => _outside.Stop();
     }
+
+    private readonly OutsideClick _outside;
 
     private void Answer(bool yes)
     {
         if (_answered) return;
         _answered = true;
-        DialogResult = yes;
+        _outside.Stop();
+        try { DialogResult = yes; } catch { Close(); }
     }
 
     /// <summary>Pergunta e espera a resposta. true = confirmou.</summary>

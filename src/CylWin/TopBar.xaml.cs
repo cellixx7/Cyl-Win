@@ -98,7 +98,8 @@ public partial class TopBar : Window
             _clockTimer.Start();
             // começa visível por 3 s (para dar para ver que abriu) e depois some se o mouse não estiver nela
             _leftAt = DateTime.Now.AddMilliseconds(3000 - HideDelayMs);
-            SetupWeather();
+            if (Config.WeatherEnabled) SetupWeather();
+            SetupMenu();
             GlowHold(); // a barra começa à vista
             if (Environment.GetCommandLineArgs().Contains(SelfUpdate.UpdatedArg))
                 ShowStatus($"Atualizado para {SelfUpdate.Version}", 3);
@@ -110,8 +111,12 @@ public partial class TopBar : Window
 
             // depois que tudo carregou, devolve ao Windows a memória da inicialização
             var once = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
-            once.Tick += (_, _) => { once.Stop(); Native.TrimMemory(); };
+            // (forçado: a barra escondendo logo no começo já gastou a vez dos 30 s, e aí essa era pulada)
+            once.Tick += (_, _) => { once.Stop(); Native.TrimMemory(force: true); };
             once.Start();
+            var later = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+            later.Tick += (_, _) => { later.Stop(); Native.TrimMemory(force: true); MemoryReport.Write(); };
+            later.Start();
         };
         Closed += (_, _) => _stats?.Dispose();
     }

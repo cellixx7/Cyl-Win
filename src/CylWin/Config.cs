@@ -100,6 +100,9 @@ public static class Config
         set => Set("barWidth", value is null ? null : JsonValue.Create(value.Value));
     }
 
+    /// <summary>Mostrar a caixinha do clima ("weather": false desliga). Padrão: sim.</summary>
+    public static bool WeatherEnabled => Load()["weather"]?.GetValueKind() != JsonValueKind.False;
+
     /// <summary>Lugar do clima (padrão: Esplanada dos Ministérios, Brasília-DF).</summary>
     public static string WeatherPlace => Load()["weatherPlace"] is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s) ? s : "Brasília";
     public static double WeatherLat => Load()["weatherLat"] is JsonValue v && v.TryGetValue(out double d) ? d : -15.7939;

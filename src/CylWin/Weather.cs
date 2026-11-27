@@ -14,7 +14,7 @@ namespace CylWin;
 /// </summary>
 public sealed class Weather
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+    // cliente só durante a busca (de 15 em 15 min): não fica um pool de conexões parado na memória
     private static string CachePath => Path.Combine(Config.Folder, "weather-cache.json");
     private DateTime _loadedAt = DateTime.MinValue;
 
@@ -59,7 +59,8 @@ public sealed class Weather
                 "&hourly=temperature_2m,precipitation_probability,weather_code" +
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
                 "&timezone=America%2FSao_Paulo&forecast_days=6";
-            string json = await Http.GetStringAsync(url);
+            string json;
+            using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) }) json = await http.GetStringAsync(url);
             if (!Parse(json)) throw new InvalidDataException();
             Updated = DateTime.Now;
             try

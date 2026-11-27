@@ -128,9 +128,9 @@ internal static class Native
     /// Devolve ao Windows a memória que o Cyl Win não está usando agora (no máximo a cada 30 s).
     /// O que for preciso de novo volta sozinho da memória do sistema.
     /// </summary>
-    public static void TrimMemory()
+    public static void TrimMemory(bool force = false)
     {
-        if ((DateTime.UtcNow - _lastTrim).TotalSeconds < 30) return;
+        if (!force && (DateTime.UtcNow - _lastTrim).TotalSeconds < 30) return;
         _lastTrim = DateTime.UtcNow;
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();
