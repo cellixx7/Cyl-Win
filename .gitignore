@@ -1,0 +1,10 @@
+bin/
+obj/
+*.user
+.vs/
+publish/
+
+# credenciais do Google (ficam só em %APPDATA%\CylWin)
+google-client.json
+google-token.bin
+publish-next/

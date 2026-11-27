@@ -1,0 +1,70 @@
+using System.IO;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Windows;
+
+namespace CylCodeHub;
+
+/// <summary>
+/// Uma cópia só: se o Hub já estiver aberto, a nova repassa a pasta (--pasta "D:\...") para ele
+/// pelo servidor local e fecha.
+/// </summary>
+public partial class App : Application
+{
+    private Mutex? _single;
+    public static (string folder, string output)? TestArgs;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        string? folder = null;
+        for (int i = 0; i < e.Args.Length; i++)
+        {
+            if (e.Args[i] == "--autoteste" && i + 2 < e.Args.Length) { TestArgs = (e.Args[i + 1], e.Args[i + 2]); i += 2; }
+            else if (e.Args[i] is "--pasta" or "--folder" && i + 1 < e.Args.Length) folder = e.Args[++i];
+            else if (Directory.Exists(e.Args[i])) folder = e.Args[i];
+        }
+
+        // janela sem console: os Claudes não podem herdar entrada/saída de quem abriu o Hub,
+        // senão eles ficam fora do pseudoconsole (rodam como se não houvesse terminal)
+        SetStdHandle(-10, IntPtr.Zero); SetStdHandle(-11, IntPtr.Zero); SetStdHandle(-12, IntPtr.Zero);
+        // se o Hub foi aberto de dentro de um Claude Code, não passa as marcas dele adiante
+        foreach (System.Collections.DictionaryEntry v in Environment.GetEnvironmentVariables())
+            if (v.Key is string k && (k.StartsWith("CLAUDE_CODE", StringComparison.OrdinalIgnoreCase) || k.StartsWith("CLAUDE_AGENT_SDK", StringComparison.OrdinalIgnoreCase) || k.StartsWith("CLAUDE_PREVIEW", StringComparison.OrdinalIgnoreCase) || k is "CLAUDECODE" or "CLAUDE_PID" or "CLAUDE_EFFORT"))
+                Environment.SetEnvironmentVariable(k, null);
+
+        _single = new Mutex(true, "CylCodeHub.Unico", out bool first);
+        Config.Load();
+        if (!first)
+        {
+            ForwardToRunning(folder);
+            Shutdown();
+            return;
+        }
+
+        var w = new MainWindow(folder);
+        MainWindow = w;
+        w.Show();
+    }
+
+    private static void ForwardToRunning(string? folder)
+    {
+        try
+        {
+            var hub = JsonNode.Parse(File.ReadAllText(Path.Combine(Config.RunDir, "hub.json")));
+            string url = $"http://127.0.0.1:{hub!["port"]}/{hub["token"]}/open";
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            http.PostAsync(url, new StringContent(folder ?? "", Encoding.UTF8)).Wait(3000);
+        }
+        catch { }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool SetStdHandle(int which, IntPtr h);
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        try { _single?.ReleaseMutex(); } catch { }
+        base.OnExit(e);
+    }
+}

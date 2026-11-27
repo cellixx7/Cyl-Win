@@ -1,0 +1,129 @@
+<Window x:Class="CylCodeHub.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Cyl Code Hub" Width="1320" Height="820" MinWidth="820" MinHeight="480"
+        WindowStyle="None" ResizeMode="CanResize" Background="Transparent"
+        FontFamily="Segoe UI" FontSize="13" Foreground="{StaticResource Ink}"
+        WindowStartupLocation="CenterScreen" Icon="icone.ico">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="-1" CornerRadius="0" UseAeroCaptionButtons="False"/>
+  </WindowChrome.WindowChrome>
+
+  <Border x:Name="Frame" Background="{StaticResource Glass}" BorderBrush="{StaticResource Edge}" BorderThickness="1">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="40"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+
+      <!-- Barra de título -->
+      <DockPanel Grid.Row="0" Margin="14,0,4,0" LastChildFill="True">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock x:Name="MemText" Foreground="{StaticResource InkFaint}" FontSize="11" VerticalAlignment="Center" Margin="0,0,12,0"
+                     ToolTip="Memória do Hub (sem contar os Claudes) e quantos Claudes estão abertos"/>
+          <Button Style="{StaticResource HubButton}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Configurações" Click="Settings_Click" Width="36">
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" FontSize="12"/>
+          </Button>
+          <Button Style="{StaticResource HubButton}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Minimizar" Click="Min_Click" Width="40">
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE921;" FontSize="10"/>
+          </Button>
+          <Button Style="{StaticResource HubButton}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Maximizar" Click="Max_Click" Width="40">
+            <TextBlock x:Name="MaxIcon" Style="{StaticResource Icon}" Text="&#xE922;" FontSize="10"/>
+          </Button>
+          <Button Style="{StaticResource HubButton}" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Fechar" Click="Close_Click" Width="40">
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE8BB;" FontSize="10"/>
+          </Button>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Path Data="{StaticResource CrabGeometry}" Fill="{StaticResource Crab}" Width="22" Height="14" Stretch="Uniform"
+                SnapsToDevicePixels="True" VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <TextBlock Text="Cyl Code Hub" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+          <TextBlock x:Name="TitleProject" Foreground="{StaticResource InkSoft}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+        </StackPanel>
+      </DockPanel>
+
+      <Grid Grid.Row="1">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="248"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Lateral: projetos e Claudes -->
+        <DockPanel Grid.Column="0" Margin="10,4,4,10">
+          <DockPanel DockPanel.Dock="Top" Margin="4,0,0,4">
+            <Button DockPanel.Dock="Right" Style="{StaticResource HubButton}" ToolTip="Abrir um projeto (pasta)" Click="NewProject_Click" Height="26" MinWidth="26" Padding="5,0">
+              <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" FontSize="11"/>
+            </Button>
+            <TextBlock Text="PROJETOS" Style="{StaticResource Label}" Margin="0" VerticalAlignment="Center"/>
+          </DockPanel>
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="*" MinHeight="80"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="1.3*"/>
+            </Grid.RowDefinitions>
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+              <StackPanel x:Name="ProjectsPanel"/>
+            </ScrollViewer>
+            <DockPanel Grid.Row="1" Margin="4,10,0,4">
+              <TextBlock Text="CLAUDES" Style="{StaticResource Label}" Margin="0" VerticalAlignment="Center"/>
+            </DockPanel>
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+              <StackPanel x:Name="AgentsPanel"/>
+            </ScrollViewer>
+          </Grid>
+        </DockPanel>
+
+        <!-- Principal -->
+        <DockPanel Grid.Column="1" Margin="4,4,10,10">
+          <DockPanel x:Name="Toolbar" DockPanel.Dock="Top" Margin="4,0,0,6" Height="34">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button x:Name="OrqButton" Style="{StaticResource HubButton}" Click="Orchestrator_Click" ToolTip="Iniciar ou retomar o orquestrador deste projeto">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="{StaticResource CrabGeometry}" Fill="{StaticResource Crab}" Width="16" Height="10" Stretch="Uniform" SnapsToDevicePixels="True" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="OrqText" Text="Orquestrador"/>
+                </StackPanel>
+              </Button>
+              <Button Style="{StaticResource HubButton}" Click="NewWorker_Click" ToolTip="Abrir um Claude trabalhador com uma tarefa sua">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" FontSize="11" Margin="0,0,7,0"/>
+                  <TextBlock Text="Trabalhador"/>
+                </StackPanel>
+              </Button>
+              <Button Style="{StaticResource HubButton}" Click="Guide_Click" ToolTip="Guia de contexto do projeto: o que o orquestrador precisa saber e a preferência de isolamento">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xE8A5;" FontSize="12" Margin="0,0,7,0"/>
+                  <TextBlock Text="Guia"/>
+                </StackPanel>
+              </Button>
+              <Button Style="{StaticResource HubButton}" Click="ProjectMenu_Click" ToolTip="Mais opções do projeto">
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE712;" FontSize="12"/>
+              </Button>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock x:Name="ProjectTitle" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock x:Name="ProjectPath" Foreground="{StaticResource InkFaint}" FontSize="12" VerticalAlignment="Center" Margin="10,2,0,0"
+                         TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </DockPanel>
+
+          <!-- Pedidos do orquestrador para passar do limite -->
+          <StackPanel x:Name="Approvals" DockPanel.Dock="Top"/>
+
+          <Grid>
+            <Grid x:Name="TileHost"/>
+            <Border x:Name="Empty" Visibility="Collapsed">
+              <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460">
+                <Path Data="{StaticResource CrabGeometry}" Fill="{StaticResource Crab}" Width="64" Height="40" Stretch="Uniform"
+                      SnapsToDevicePixels="True" Margin="0,0,0,18"/>
+                <TextBlock x:Name="EmptyTitle" FontSize="18" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"/>
+                <TextBlock x:Name="EmptyText" Foreground="{StaticResource InkSoft}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,18"/>
+                <StackPanel x:Name="EmptyButtons" Orientation="Horizontal" HorizontalAlignment="Center"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </DockPanel>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>
