@@ -42,18 +42,20 @@
                          HorizontalAlignment="Center" Foreground="{StaticResource InkSoft}"/>
               <Border x:Name="Cover" CornerRadius="5"/>
             </Grid>
-            <TextBlock MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
-              <Run x:Name="SongText" FontWeight="SemiBold"/><Run x:Name="ArtistText" Foreground="{StaticResource InkSoft}"/>
-            </TextBlock>
+            <StackPanel x:Name="SongTexts" Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock x:Name="SongText" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="200"/>
+              <TextBlock x:Name="ArtistSep" Text="  |  " Foreground="{StaticResource InkSoft}" Opacity="0.6"/>
+              <TextBlock x:Name="ArtistText" Foreground="{StaticResource InkSoft}" TextTrimming="CharacterEllipsis" MaxWidth="120"/>
+            </StackPanel>
           </StackPanel>
         </Button>
-        <Button Style="{StaticResource SmallButton}" ToolTip="Anterior" Click="PlayerPrev_Click">
+        <Button x:Name="PrevButton" Style="{StaticResource SmallButton}" ToolTip="Anterior" Click="PlayerPrev_Click">
           <TextBlock Style="{StaticResource Icon}" FontSize="11" Text="&#xE892;"/>
         </Button>
-        <Button Style="{StaticResource SmallButton}" ToolTip="Tocar / pausar" Click="PlayerPlay_Click">
+        <Button x:Name="PlayButton" Style="{StaticResource SmallButton}" ToolTip="Tocar / pausar" Click="PlayerPlay_Click">
           <TextBlock x:Name="PlayIcon" Style="{StaticResource Icon}" FontSize="12" Text="&#xE768;"/>
         </Button>
-        <Button Style="{StaticResource SmallButton}" ToolTip="Próxima" Click="PlayerNext_Click">
+        <Button x:Name="NextButton" Style="{StaticResource SmallButton}" ToolTip="Próxima" Click="PlayerNext_Click">
           <TextBlock Style="{StaticResource Icon}" FontSize="11" Text="&#xE893;"/>
         </Button>
       </StackPanel>

@@ -93,7 +93,9 @@ public partial class TopBar
         if (_trayGrid is not null && (_tray?.Popup.IsOpen == true || force))
         {
             _trayGrid.Children.Clear();
-            foreach (var icon in _trayIcons.Where(i => !pinned.Contains(i.Key)))
+            // barra estreita: os fixados que não couberam voltam para a gaveta
+            bool pinnedHidden = TrayPinnedPanel.Visibility != Visibility.Visible;
+            foreach (var icon in _trayIcons.Where(i => pinnedHidden || !pinned.Contains(i.Key)))
                 _trayGrid.Children.Add(TrayButtonFor(icon, inBar: false));
             if (_trayGrid.Children.Count == 0)
                 _trayGrid.Children.Add(new TextBlock

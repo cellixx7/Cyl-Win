@@ -135,7 +135,7 @@ public partial class TopBar : Window
     // ---------------- largura da barra (você estica pelas bordas) ----------------
 
     private const double DefaultWidth = 760;
-    private const double MinBarWidth = 420;  // abaixo disso os ícones essenciais não cabem
+    private const double MinBarWidth = 300;  // Cyl + capinha do Spotify + setinha + data e hora
     private const double EdgeGrip = 6;     // largura da "pega" nas bordas
     private bool _resizing;
 
@@ -148,8 +148,7 @@ public partial class TopBar : Window
         Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
         ApplyShape();
         if (_glow is not null) { _glow.Width = Width; _glow.Left = Left; }
-        UpdateLayout();
-        UpdateInlineProgress();
+        FitBar();
     }
 
     private void SetupResize()
@@ -335,7 +334,7 @@ public partial class TopBar : Window
         if (_ticks % 2 == 0 && !_updating && SelfUpdate.Ready()) BeginSelfUpdate();
         if (_statusUntil != default && DateTime.Now > _statusUntil) { _statusUntil = default; DateText.Foreground = Brush("InkSoft"); }
         else if (_statusUntil != default) DateText.Text = _statusText;
-        if (!_progressTimer.IsEnabled) UpdateInlineProgress(); // cabe o progresso da música? (o nome mudou, a barra mudou)
+        if (_ticks % 2 == 0) FitBar(); // o que cabe na barra (música mudou, ícones mudaram)
         if (_ticks % 15 == 0) _ = UpdateBellAsync();
         // bandeja: com a gaveta aberta, a cada 2 s; fechada, só os fixados, a cada 10 s
         if (_tray?.Popup.IsOpen == true ? _ticks % 2 == 0 : _ticks % 10 == 0 && TrayPinnedPanel.Children.Count + Config.TrayPinned.Count > 0)
@@ -462,11 +461,14 @@ public partial class TopBar : Window
         if (_media is null || !_media.Available || _media.Title.Length == 0)
         {
             Player.Visibility = Visibility.Collapsed;
+            FitBar();
             return;
         }
         Player.Visibility = Visibility.Visible;
         SongText.Text = _media.Title;
-        ArtistText.Text = _media.Artist.Length > 0 ? $" · {_media.Artist}" : "";
+        ArtistText.Text = _media.Artist;
+        ArtistSep.Visibility = ArtistText.Visibility = _media.Artist.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FitBar();
         PlayIcon.Text = _media.Playing ? "" : "";
 
         if (_media.Cover is { } img)
