@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -72,7 +72,8 @@ public partial class TopBar : Window
             _audio = new AudioCore(); // leve: só o ícone de som usa no começo
             Config.EnsureFile();
             SetPinned(Config.Pinned, save: false);
-            if (Config.Wide) SetWide(true, save: false);
+            if (Config.BarWidth is { } w) SetBarWidth(w);
+            SetupResize();
             // a agenda só roda em segundo plano se o usuário colou um link do Google Agenda
             if (GoogleCalendar.LoggedIn || GoogleCalendar.Expired || Config.GoogleIcsUrls.Count > 0) { _agenda = new Agenda(); _ = RefreshAgendaAsync(); }
             // internet voltou: sincroniza a agenda na hora
@@ -131,30 +132,69 @@ public partial class TopBar : Window
             (int)Math.Round(12 * dpi.DpiScaleX));
     }
 
-    // ---------------- barra compacta / larga ----------------
+    // ---------------- largura da barra (você estica pelas bordas) ----------------
 
-    private const double CompactWidth = 760;
-    private const double WideMargin = 8; // folga nas laterais quando larga
-    private bool _wide;
+    private const double DefaultWidth = 760;
+    private const double MinBarWidth = 420;  // abaixo disso os ícones essenciais não cabem
+    private const double EdgeGrip = 6;     // largura da "pega" nas bordas
+    private bool _resizing;
 
-    /// <summary>Compacta (760 px, centralizada) ou larga (a tela toda, com uma folguinha nas laterais).</summary>
-    private void SetWide(bool wide, bool save)
+    private double MaxBarWidth => SystemParameters.PrimaryScreenWidth - 8;
+
+    /// <summary>Muda a largura mantendo a barra centralizada (cresce igual para os dois lados).</summary>
+    private void SetBarWidth(double width)
     {
-        _wide = wide;
-        Width = wide ? SystemParameters.PrimaryScreenWidth - 2 * WideMargin : CompactWidth;
+        Width = Math.Clamp(Math.Round(width), MinBarWidth, MaxBarWidth);
         Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
         ApplyShape();
-        WideIcon.Text = wide ? "" : "";
-        WideIcon.Opacity = wide ? 1 : 0.55;
-        WideButton.ToolTip = wide ? "Compactar a barra" : "Expandir a barra";
-        WideItem.IsChecked = wide;
         if (_glow is not null) { _glow.Width = Width; _glow.Left = Left; }
-        foreach (var hp in _popups) if (hp.Popup.IsOpen) Close(hp);
-        if (save) Config.Wide = wide;
+        UpdateLayout();
+        UpdateInlineProgress();
     }
 
-    private void WideButton_Click(object sender, RoutedEventArgs e) => SetWide(!_wide, save: true);
-    private void Wide_Click(object sender, RoutedEventArgs e) => SetWide(WideItem.IsChecked, save: true);
+    private void SetupResize()
+    {
+        bool OnEdge(Point p) => p.X <= EdgeGrip || p.X >= ActualWidth - EdgeGrip;
+
+        PreviewMouseMove += (_, e) =>
+        {
+            var p = e.GetPosition(this);
+            if (_resizing)
+            {
+                // a distância do mouse até o centro da tela é metade da largura
+                Native.GetCursorPos(out var c);
+                double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                double center = SystemParameters.PrimaryScreenWidth / 2;
+                SetBarWidth(2 * Math.Abs(c.X / scale - center));
+                e.Handled = true;
+                return;
+            }
+            Cursor = OnEdge(p) ? Cursors.SizeWE : null;
+        };
+        PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (!OnEdge(e.GetPosition(this))) return;
+            _resizing = true;
+            foreach (var hp in _popups) if (hp.Popup.IsOpen) Close(hp);
+            CaptureMouse();
+            e.Handled = true;
+        };
+        PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            if (!_resizing) return;
+            _resizing = false;
+            ReleaseMouseCapture();
+            Config.BarWidth = Width;
+            e.Handled = true;
+        };
+        MouseLeave += (_, _) => { if (!_resizing) Cursor = null; };
+    }
+
+    private void ResetWidth_Click(object sender, RoutedEventArgs e)
+    {
+        SetBarWidth(DefaultWidth);
+        Config.BarWidth = null;
+    }
 
     // ---------------- mostrar / esconder ----------------
 
@@ -295,6 +335,7 @@ public partial class TopBar : Window
         if (_ticks % 2 == 0 && !_updating && SelfUpdate.Ready()) BeginSelfUpdate();
         if (_statusUntil != default && DateTime.Now > _statusUntil) { _statusUntil = default; DateText.Foreground = Brush("InkSoft"); }
         else if (_statusUntil != default) DateText.Text = _statusText;
+        if (!_progressTimer.IsEnabled) UpdateInlineProgress(); // cabe o progresso da música? (o nome mudou, a barra mudou)
         if (_ticks % 15 == 0) _ = UpdateBellAsync();
         // bandeja: com a gaveta aberta, a cada 2 s; fechada, só os fixados, a cada 10 s
         if (_tray?.Popup.IsOpen == true ? _ticks % 2 == 0 : _ticks % 10 == 0 && TrayPinnedPanel.Children.Count + Config.TrayPinned.Count > 0)

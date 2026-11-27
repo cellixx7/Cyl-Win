@@ -93,11 +93,11 @@ public static class Config
         }
     }
 
-    /// <summary>Barra larga, ocupando a largura da tela (padrão: compacta).</summary>
-    public static bool Wide
+    /// <summary>Largura da barra escolhida esticando as bordas (null = padrão de 760).</summary>
+    public static double? BarWidth
     {
-        get => Load()["wide"] is JsonValue v && v.TryGetValue(out bool b) && b;
-        set => Set("wide", JsonValue.Create(value));
+        get => Load()["barWidth"] is JsonValue v && v.TryGetValue(out double d) && d > 0 ? d : null;
+        set => Set("barWidth", value is null ? null : JsonValue.Create(value.Value));
     }
 
     /// <summary>Mostrar o ícone de rede na barra (padrão: não).</summary>

@@ -7,8 +7,8 @@ namespace CylWin;
 
 /// <summary>
 /// Popups por hover só abrem depois que o mouse fica parado em cima do ícone por um tempo
-/// ("hoverDelayMs" no config.json, padrão 2000). Durante a espera, um traço fino embaixo do
-/// ícone vai enchendo. Saiu antes: cancela. Clique continua abrindo na hora.
+/// ("hoverDelayMs" no config.json, padrão 500). Durante a espera, um brilho suave acende em
+/// volta do item. Saiu antes: cancela. Clique continua abrindo na hora.
 /// </summary>
 public partial class TopBar
 {
@@ -45,15 +45,18 @@ public partial class TopBar
         anchor.PreviewMouseDown += (_, _) => Cancel(); // clicou: o clique decide
     }
 
-    /// <summary>Traço de 2 px embaixo do ícone que cresce do centro para os lados.</summary>
+    /// <summary>
+    /// Brilho suave em volta do item enquanto o modal "carrega": camadas arredondadas de ciano,
+    /// cada vez mais fracas para fora, que vão acendendo com o tempo.
+    /// </summary>
     private sealed class HoverProgress : Adorner
     {
-        private readonly Brush _brush;
+        private readonly Color _c;
         private double _p;
 
         public HoverProgress(UIElement el, Brush brush) : base(el)
         {
-            _brush = brush;
+            _c = brush is SolidColorBrush s ? s.Color : Color.FromRgb(0x22, 0xD3, 0xEE);
             IsHitTestVisible = false;
         }
 
@@ -62,9 +65,20 @@ public partial class TopBar
         protected override void OnRender(DrawingContext dc)
         {
             var size = AdornedElement.RenderSize;
-            double full = Math.Max(0, size.Width - 16);
-            double w = full * Math.Clamp(_p, 0, 1);
-            dc.DrawRoundedRectangle(_brush, null, new Rect((size.Width - w) / 2, size.Height - 5, w, 2), 1, 1);
+            double k = Math.Clamp(_p, 0, 1);
+            k = 1 - (1 - k) * (1 - k); // acende rápido no começo e assenta no fim
+            var rect = new Rect(1, 3, Math.Max(0, size.Width - 2), Math.Max(0, size.Height - 6));
+
+            // halo: 5 contornos, do mais forte (perto) ao mais fraco (longe)
+            for (int i = 4; i >= 0; i--)
+            {
+                byte a = (byte)(k * (70 - i * 13));
+                var pen = new Pen(new SolidColorBrush(Color.FromArgb(a, _c.R, _c.G, _c.B)), 2);
+                var r = rect; r.Inflate(i * 1.6, i * 1.6);
+                dc.DrawRoundedRectangle(null, pen, r, 9 + i, 9 + i);
+            }
+            // um véu bem leve por dentro
+            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb((byte)(k * 28), _c.R, _c.G, _c.B)), null, rect, 9, 9);
         }
     }
 }
