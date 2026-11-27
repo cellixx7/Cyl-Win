@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>CylWin</AssemblyName>
     <RootNamespace>CylWin</RootNamespace>
-    <Version>0.7.2</Version>
+    <Version>0.7.3</Version>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationManifest>app.manifest</ApplicationManifest>
 

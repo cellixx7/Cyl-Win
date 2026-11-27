@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -24,7 +24,7 @@ public partial class TopBar
 
     private void SetupTray()
     {
-        HoverOpen(TrayButton, OpenTray);
+        // a gaveta abre só no clique (sem hover)
         Bar.AllowDrop = true;
         Bar.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(TrayFormat) ? DragDropEffects.Move : DragDropEffects.None; e.Handled = true; };
         Bar.Drop += (_, e) =>
@@ -41,7 +41,11 @@ public partial class TopBar
         if (Config.TrayPinned.Count > 0) RefreshTray(force: true);
     }
 
-    private void Tray_Click(object sender, RoutedEventArgs e) => OpenTray();
+    private void Tray_Click(object sender, RoutedEventArgs e)
+    {
+        if (_tray?.Popup.IsOpen == true) Close(_tray); // clicar de novo fecha
+        else OpenTray();
+    }
 
     private void OpenTray()
     {

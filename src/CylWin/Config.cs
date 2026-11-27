@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -111,50 +111,34 @@ public static class Config
         }
     }
 
-    /// <summary>Quanto tempo (ms) o mouse fica parado no ícone antes de abrir o popup por hover. Padrão 2000.</summary>
-    public static int HoverDelayMs
-    {
-        get
-        {
-            var o = Load();
-            if (o["hoverDelayMs"] is JsonValue v && v.TryGetValue(out int ms))
-            {
-                // até a 0.6.3 o padrão era 2000; passou a 0,5 s (troca uma vez só)
-                if (ms == 2000 && o["hoverMigrated"] is null)
-                {
-                    Set("hoverDelayMs", JsonValue.Create(500));
-                    Set("hoverMigrated", JsonValue.Create(true));
-                    return 500;
-                }
-                return Math.Clamp(ms, 0, 10000);
-            }
-            Set("hoverDelayMs", JsonValue.Create(500)); // aparece no arquivo para dar para mudar
-            Set("hoverMigrated", JsonValue.Create(true));
-            return 500;
-        }
-    }
+    /// <summary>Quanto tempo (ms) o mouse fica parado no item antes de abrir o modal por hover. Padrão 300.</summary>
+    public static int HoverDelayMs => Delay("hoverDelayMs");
 
-    /// <summary>Quanto tempo (ms) o mouse fica no topo da tela, com o brilho carregando, antes de a barra descer. Padrão 2000.</summary>
-    public static int RevealDelayMs
+    /// <summary>Quanto tempo (ms) o mouse fica no topo da tela, com o brilho carregando, antes de a barra descer. Padrão 300.</summary>
+    public static int RevealDelayMs => Delay("revealDelayMs");
+
+    /// <summary>
+    /// Lê um tempo de espera. Os padrões antigos (2000 e depois 500) passam para 300 uma vez só;
+    /// um valor que você escolheu à mão fica como está.
+    /// </summary>
+    private static int Delay(string key)
     {
-        get
+        const int Default = 300;
+        var o = Load();
+        string flag = key + "300";
+        if (o[key] is JsonValue v && v.TryGetValue(out int ms))
         {
-            var o = Load();
-            if (o["revealDelayMs"] is JsonValue v && v.TryGetValue(out int ms))
+            if (o[flag] is null && ms is 2000 or 500)
             {
-                // 0.6.0 gravava 2000 como padrão; o padrão passou a 0,5 s (uma vez só)
-                if (ms == 2000 && o["revealMigrated"] is null)
-                {
-                    Set("revealDelayMs", JsonValue.Create(500));
-                    Set("revealMigrated", JsonValue.Create(true));
-                    return 500;
-                }
-                return Math.Clamp(ms, 0, 10000);
+                Set(key, JsonValue.Create(Default));
+                Set(flag, JsonValue.Create(true));
+                return Default;
             }
-            Set("revealDelayMs", JsonValue.Create(500));
-            Set("revealMigrated", JsonValue.Create(true));
-            return 500;
+            return Math.Clamp(ms, 0, 10000);
         }
+        Set(key, JsonValue.Create(Default)); // aparece no arquivo para dar para mudar
+        Set(flag, JsonValue.Create(true));
+        return Default;
     }
 
     /// <summary>Ícones da bandeja fixados na barra, na ordem (nome do .exe, ex.: "discord.exe").</summary>
