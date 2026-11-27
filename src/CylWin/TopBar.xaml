@@ -76,6 +76,19 @@
         </StackPanel>
       </Button>
 
+      <!-- Claude: o app (traz para a frente ou abre) e o painel do Claude Code (clique) -->
+      <Button x:Name="ClaudeButton" DockPanel.Dock="Left" Style="{StaticResource BarButton}" Padding="7,0"
+              Click="ClaudeButton_Click" Margin="2,0,0,0" ToolTip="Claude">
+        <Grid>
+          <TextBlock x:Name="ClaudeGlyph" Text="&#x2733;" FontFamily="Segoe UI Symbol" FontSize="15" Foreground="#FFD97757" VerticalAlignment="Center"/>
+          <Image x:Name="ClaudeIcon" Width="17" Height="17" Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality"/>
+        </Grid>
+      </Button>
+      <Button x:Name="CodeButton" DockPanel.Dock="Left" Style="{StaticResource BarButton}" Padding="7,0"
+              Click="CodeButton_Click" ToolTip="Claude Code">
+        <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE756;"/>
+      </Button>
+
       <!-- Miniplayer do Spotify: só aparece quando o Spotify está aberto -->
       <StackPanel x:Name="Player" DockPanel.Dock="Left" Orientation="Horizontal" Margin="4,0,0,0" Visibility="Collapsed">
         <Border Width="1" Height="16" Background="{StaticResource Edge}" Margin="0,0,6,0"/>

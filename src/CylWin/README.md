@@ -1,10 +1,10 @@
 # Cyl Win (o app)
 
-Versão atual: **0.8**
+Versão atual: **0.9**
 
 O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do zero em C# (.NET 8 + WPF), sem depender de apps de terceiros.
 
-## O que a versão 0.8 faz
+## O que a versão 0.9 faz
 
 - **Barra de vidro no topo**, centralizada, que fica escondida e desce quando o mouse fica 0,3 s na borda de cima.
 - **Botão "Cyl"**: com o mouse parado em cima por 0,3 s abre o modal do PC com CPU, temperatura, GPU, RAM, discos C: e D: (espaço livre e barra de ocupação) e tempo ligado. Clicando abre o Gerenciador de Tarefas.
@@ -26,6 +26,8 @@ O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do z
 - **Alfinete** na direita: fixa a barra (não esconde). Fica lembrado entre aberturas. Também está no botão direito da barra, junto com **Sair**.
 - **Clima**: uma caixinha de vidro à parte, colada à direita da barra, com o ícone do tempo e a temperatura (padrão: Brasília-DF). Desce e sobe com a barra, com o mesmo brilho, acompanha a largura e some em tela cheia. Com o mouse parado 0,3 s em cima abre o lugar, a condição, sensação térmica, umidade, chance de chuva, vento, mín/máx do dia, as próximas 6 horas e os próximos 5 dias. Dados do Open-Meteo (sem chave), a cada 15 min e quando a internet volta; a última resposta fica em `weather-cache.json` para funcionar offline. O lugar muda em `weatherPlace`, `weatherLat` e `weatherLon` no config.json.
 - **Menu do botão direito** (vidro, com ícones; fecha como o da barra de tarefas: clique fora, Esc, tecla Win ou outra janela na frente): Gerenciador de Tarefas, Mostrar área de trabalho, Explorador de Arquivos, Configurações do Windows, Painel de Controle, Terminal (Windows Terminal ou PowerShell); Bloquear PC e **Energia** › Suspender, Reiniciar e Desligar (os dois últimos pedem confirmação num mini diálogo do próprio app); e as opções do Cyl Win.
+- **App Claude**: o ícone do Claude ao lado do "Cyl" traz o app para a frente (restaura se estiver minimizado) ou abre, se estiver fechado.
+- **Claude Code**: o ícone de terminal ao lado abre (no clique) um painel com as pastas de `D:\Projetos` (muda em `claudeCodeRoot` no config.json), da mais mexida para a menos, com **estrela** para favoritar (favoritas no topo), **Recentes** (abertas pelo painel, completadas com o histórico do Claude Code) e **busca** digitando (setas e Enter funcionam). Antes de abrir dá para escolher **Conversa** (Nova, Continuar a última `--continue`, Retomar `--resume`), **Modelo** (Padrão, Opus, Sonnet, Haiku) e **Permissão** (Normal, Aceitar edições, Plano); as escolhas ficam lembradas. **Abrir** ou duplo clique abre o Claude Code no Windows Terminal (ou PowerShell, se não houver) na pasta, com o título "Claude · pasta". **Escolher outra pasta…** abre o seletor do Windows. Embaixo, **Sessões abertas** lista os Claude Code rodando em terminais, com a pasta de cada um; clicar traz a janela para a frente. O painel fecha ao clicar fora, com Esc ou quando outra janela vem para a frente.
 - **Memória**: 1 min depois de abrir, o Cyl Win devolve ao Windows a memória da inicialização e grava um retrato em `%APPDATA%\CylWin\memoria.txt` (working set, private bytes, heap do .NET). A caixinha do clima desliga com `"weather": false` no config.json.
 
 ## Ligar o Google Agenda

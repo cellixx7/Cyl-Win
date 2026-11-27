@@ -100,6 +100,58 @@ public static class Config
         set => Set("barWidth", value is null ? null : JsonValue.Create(value.Value));
     }
 
+    private static string? Str(string key) => Load()[key] is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s) ? s : null;
+
+    /// <summary>Claude Code: como começa ("new", "continue" ou "resume").</summary>
+    public static string ClaudeStart
+    {
+        get => Str("claudeStart") is "continue" or "resume" ? Str("claudeStart")! : "new";
+        set => Set("claudeStart", JsonValue.Create(value));
+    }
+
+    /// <summary>Claude Code: modo de permissão ("default", "acceptEdits" ou "plan").</summary>
+    public static string ClaudePermission
+    {
+        get => Str("claudePermission") is "acceptEdits" or "plan" ? Str("claudePermission")! : "default";
+        set => Set("claudePermission", JsonValue.Create(value));
+    }
+
+    /// <summary>Claude Code: modelo ("default", "opus", "sonnet" ou "haiku").</summary>
+    public static string ClaudeModel
+    {
+        get => Str("claudeModel") is "opus" or "sonnet" or "haiku" ? Str("claudeModel")! : "default";
+        set => Set("claudeModel", JsonValue.Create(value));
+    }
+
+    /// <summary>Pasta base do painel do Claude Code (as subpastas dela viram a lista). Padrão: D:\Projetos.</summary>
+    public static string ClaudeCodeRoot
+    {
+        get
+        {
+            if (Str("claudeCodeRoot") is { } s) return s;
+            Set("claudeCodeRoot", JsonValue.Create(@"D:\Projetos")); // aparece no arquivo para dar para mudar
+            return @"D:\Projetos";
+        }
+    }
+
+    /// <summary>Pastas favoritas do Claude Code (estrela no painel).</summary>
+    public static List<string> ClaudeFavorites
+    {
+        get => Load()["claudeFavorites"] is JsonArray arr
+            ? arr.Select(x => x?.GetValue<string>() ?? "").Where(s => s.Length > 0).ToList()
+            : new List<string>();
+        set => Set("claudeFavorites", new JsonArray(value.Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()));
+    }
+
+    /// <summary>Pastas abertas pelo painel do Claude Code, a mais recente primeiro.</summary>
+    public static List<string> ClaudeFolders
+    {
+        get => Load()["claudeFolders"] is JsonArray arr
+            ? arr.Select(x => x?.GetValue<string>() ?? "").Where(s => s.Length > 0).ToList()
+            : new List<string>();
+        set => Set("claudeFolders", new JsonArray(value.Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()));
+    }
+
     /// <summary>Mostrar a caixinha do clima ("weather": false desliga). Padrão: sim.</summary>
     public static bool WeatherEnabled => Load()["weather"]?.GetValueKind() != JsonValueKind.False;
 

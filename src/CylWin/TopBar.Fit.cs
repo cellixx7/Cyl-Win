@@ -24,7 +24,7 @@ public partial class TopBar
             if (_inline is not null) _inline.Visibility = Visibility.Collapsed;
 
             // começa com tudo no lugar
-            foreach (var el in new FrameworkElement[] { PrevButton, PlayButton, NextButton, TrayPinnedPanel, PinButton, BellButton, VolButton })
+            foreach (var el in new FrameworkElement[] { PrevButton, PlayButton, NextButton, TrayPinnedPanel, PinButton, ClaudeButton, CodeButton, BellButton, VolButton })
                 el.Visibility = Visibility.Visible;
             SongTexts.Visibility = Visibility.Visible;
             SongText.MaxWidth = TitleMax;
@@ -42,6 +42,7 @@ public partial class TopBar
             if (player) steps.Add(() => PrevButton.Visibility = PlayButton.Visibility = NextButton.Visibility = Visibility.Collapsed);
             steps.Add(() => TrayPinnedPanel.Visibility = Visibility.Collapsed);
             steps.Add(() => PinButton.Visibility = Visibility.Collapsed);
+            steps.Add(() => { if (!CodeOpen) ClaudeButton.Visibility = CodeButton.Visibility = Visibility.Collapsed; });
             if (player) steps.Add(() => ShrinkSongText(Over()));
             steps.Add(() => BellButton.Visibility = Visibility.Collapsed);
             steps.Add(() => VolButton.Visibility = Visibility.Collapsed);

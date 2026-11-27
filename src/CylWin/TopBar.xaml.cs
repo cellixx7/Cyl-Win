@@ -100,6 +100,7 @@ public partial class TopBar : Window
             _leftAt = DateTime.Now.AddMilliseconds(3000 - HideDelayMs);
             if (Config.WeatherEnabled) SetupWeather();
             SetupMenu();
+            SetupClaude();
             GlowHold(); // a barra começa à vista
             if (Environment.GetCommandLineArgs().Contains(SelfUpdate.UpdatedArg))
                 ShowStatus($"Atualizado para {SelfUpdate.Version}", 3);
@@ -261,7 +262,7 @@ public partial class TopBar : Window
             else if ((DateTime.Now - hp.LeftAt).TotalMilliseconds > hp.CloseMs) Close(hp);
         }
 
-        if (_pinned || nearBar || overPopup || Bar.ContextMenu.IsOpen)
+        if (_pinned || nearBar || overPopup || Bar.ContextMenu.IsOpen || CodeOpen)
         {
             _leftAt = DateTime.MaxValue;
             return;
@@ -290,6 +291,7 @@ public partial class TopBar : Window
         if (!show)
         {
             foreach (var hp in _popups) if (hp.Popup.IsOpen) hp.Popup.IsOpen = false;
+            CloseCode();
             Native.TrimMemory();
         }
 
