@@ -100,6 +100,11 @@ public static class Config
         set => Set("barWidth", value is null ? null : JsonValue.Create(value.Value));
     }
 
+    /// <summary>Lugar do clima (padrão: Esplanada dos Ministérios, Brasília-DF).</summary>
+    public static string WeatherPlace => Load()["weatherPlace"] is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s) ? s : "Brasília";
+    public static double WeatherLat => Load()["weatherLat"] is JsonValue v && v.TryGetValue(out double d) ? d : -15.7939;
+    public static double WeatherLon => Load()["weatherLon"] is JsonValue v && v.TryGetValue(out double d) ? d : -47.8828;
+
     /// <summary>Mostrar o ícone de rede na barra (padrão: não).</summary>
     public static bool ShowNetworkIcon
     {

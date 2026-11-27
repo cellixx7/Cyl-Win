@@ -1,10 +1,10 @@
 # Cyl Win (o app)
 
-Versão atual: **0.7**
+Versão atual: **0.8**
 
 O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do zero em C# (.NET 8 + WPF), sem depender de apps de terceiros.
 
-## O que a versão 0.7 faz
+## O que a versão 0.8 faz
 
 - **Barra de vidro no topo**, centralizada, que fica escondida e desce quando o mouse fica 0,3 s na borda de cima.
 - **Botão "Cyl"**: com o mouse parado em cima por 0,3 s abre o modal do PC com CPU, temperatura, GPU, RAM, discos C: e D: (espaço livre e barra de ocupação) e tempo ligado. Clicando abre o Gerenciador de Tarefas.
@@ -24,6 +24,8 @@ O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do z
 - **Modal do Spotify**: com o mouse parado na música do miniplayer abre a capa grande, música, artista, álbum e anterior, tocar/pausar e próxima. A **barra de progresso** (com os tempos) fica no próprio miniplayer quando a largura da barra deixa espaço; clique ou arraste para pular.
 - **Largura da barra**: arraste a borda esquerda ou direita para esticar ou encolher; ela cresce igual para os dois lados, de 300 px até a tela toda. Estreita, ficam sempre o Cyl, a setinha da bandeja e data + hora; o resto sai por etapas (progresso, botões do player, ícones fixados — que voltam para a gaveta —, alfinete, o texto da música encolhe como "Master… | Metall…", notificações, volume). Fica lembrada (`barWidth` no config.json); botão direito › **Redefinir largura da barra** volta ao padrão.
 - **Alfinete** na direita: fixa a barra (não esconde). Fica lembrado entre aberturas. Também está no botão direito da barra, junto com **Sair**.
+- **Clima**: uma caixinha de vidro à parte, colada à direita da barra, com o ícone do tempo e a temperatura (padrão: Brasília-DF). Desce e sobe com a barra, com o mesmo brilho, acompanha a largura e some em tela cheia. Com o mouse parado 0,3 s em cima abre o lugar, a condição, sensação térmica, umidade, chance de chuva, vento, mín/máx do dia, as próximas 6 horas e os próximos 5 dias. Dados do Open-Meteo (sem chave), a cada 15 min e quando a internet volta; a última resposta fica em `weather-cache.json` para funcionar offline. O lugar muda em `weatherPlace`, `weatherLat` e `weatherLon` no config.json.
+- **Menu do botão direito** (vidro, com ícones): Gerenciador de Tarefas, Mostrar área de trabalho, Explorador de Arquivos, Configurações do Windows, Painel de Controle, Terminal (Windows Terminal ou PowerShell); Bloquear PC e **Energia** › Suspender, Reiniciar e Desligar (os dois últimos pedem confirmação num mini diálogo do próprio app); e as opções do Cyl Win.
 
 ## Ligar o Google Agenda
 

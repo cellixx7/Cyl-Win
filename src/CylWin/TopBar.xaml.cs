@@ -79,7 +79,11 @@ public partial class TopBar : Window
             // internet voltou: sincroniza a agenda na hora
             System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += (_, e) =>
             {
-                if (e.IsAvailable) Dispatcher.BeginInvoke(() => { if (_agenda?.Configured == true) _ = RefreshAgendaAsync(force: true); });
+                if (e.IsAvailable) Dispatcher.BeginInvoke(() =>
+                {
+                    if (_agenda?.Configured == true) _ = RefreshAgendaAsync(force: true);
+                    _ = RefreshWeatherAsync(force: true);
+                });
             };
             SetupTray();
             _notifs = new WinNotifications();
@@ -94,8 +98,8 @@ public partial class TopBar : Window
             _clockTimer.Start();
             // começa visível por 3 s (para dar para ver que abriu) e depois some se o mouse não estiver nela
             _leftAt = DateTime.Now.AddMilliseconds(3000 - HideDelayMs);
-            _glow = new RevealGlow(Width);
-            _glow.Hold(Left, new System.Windows.Interop.WindowInteropHelper(this).Handle); // a barra começa à vista
+            SetupWeather();
+            GlowHold(); // a barra começa à vista
             if (Environment.GetCommandLineArgs().Contains(SelfUpdate.UpdatedArg))
                 ShowStatus($"Atualizado para {SelfUpdate.Version}", 3);
 
@@ -139,7 +143,7 @@ public partial class TopBar : Window
     private const double EdgeGrip = 6;     // largura da "pega" nas bordas
     private bool _resizing;
 
-    private double MaxBarWidth => SystemParameters.PrimaryScreenWidth - 8;
+    private double MaxBarWidth => SystemParameters.PrimaryScreenWidth - 8 - 2 * BoxSpace; // sobra lugar para a caixinha do clima
 
     /// <summary>Muda a largura mantendo a barra centralizada (cresce igual para os dois lados).</summary>
     private void SetBarWidth(double width)
@@ -148,6 +152,7 @@ public partial class TopBar : Window
         Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
         ApplyShape();
         if (_glow is not null) { _glow.Width = Width; _glow.Left = Left; }
+        PlaceBox();
         FitBar();
     }
 
@@ -204,7 +209,7 @@ public partial class TopBar : Window
         // jogo ou vídeo em tela cheia: a barra some e não desce, nem fixada
         if (_fullscreen)
         {
-            if (_revealStart is not null) { _revealStart = null; _glow?.FadeOut(); }
+            if (_revealStart is not null) { _revealStart = null; GlowFadeOut(); }
             if (_shown) SlideTo(false);
             return;
         }
@@ -213,7 +218,7 @@ public partial class TopBar : Window
         double x = p.X / dpi.DpiScaleX;
         double y = p.Y / dpi.DpiScaleY;
 
-        bool nearBar = x >= Left - Slack && x <= Left + Width + Slack && y <= ShownTop + Height + Slack;
+        bool nearBar = x >= Left - Slack && x <= Left + Width + BoxSpace + Slack && y <= ShownTop + Height + Slack;
 
         if (!_shown)
         {
@@ -226,8 +231,7 @@ public partial class TopBar : Window
                 if (_revealStart is null)
                 {
                     _revealStart = DateTime.Now;
-                    _glow ??= new RevealGlow(Width);
-                    _glow.Charge(Left, _revealDelayMs);
+                    GlowCharge();
                 }
                 else if ((DateTime.Now - _revealStart.Value).TotalMilliseconds >= _revealDelayMs)
                     SlideTo(true);
@@ -235,7 +239,7 @@ public partial class TopBar : Window
             else if (_revealStart is not null)
             {
                 _revealStart = null;
-                _glow?.FadeOut();
+                GlowFadeOut();
             }
             return;
         }
@@ -275,12 +279,8 @@ public partial class TopBar : Window
         _shown = show;
         _revealStart = null;
         // o brilho do topo fica aceso enquanto a barra está à vista e some junto com ela
-        if (show)
-        {
-            _glow ??= new RevealGlow(Width);
-            _glow.Hold(Left, new System.Windows.Interop.WindowInteropHelper(this).Handle);
-        }
-        else _glow?.FadeOut();
+        if (show) GlowHold();
+        else GlowFadeOut();
         _leftAt = DateTime.MaxValue;
         if (!show)
         {
@@ -295,6 +295,7 @@ public partial class TopBar : Window
             EasingFunction = new CubicEase { EasingMode = show ? EasingMode.EaseOut : EasingMode.EaseIn },
         };
         BeginAnimation(TopProperty, anim);
+        if (BoxOn) _box!.Slide(anim.To!.Value, show);
     }
 
     private static void Open(HoverPopup hp)
@@ -340,6 +341,7 @@ public partial class TopBar : Window
         if (_tray?.Popup.IsOpen == true ? _ticks % 2 == 0 : _ticks % 10 == 0 && TrayPinnedPanel.Children.Count + Config.TrayPinned.Count > 0)
             RefreshTray();
         if (_agenda is not null && _ticks % 60 == 0) _ = RefreshAgendaAsync();
+        if (_ticks % 60 == 30) _ = RefreshWeatherAsync(); // ela mesma só busca de 15 em 15 min
         UpdateEventHighlight();
 
         // acerta o próximo tique para logo depois da virada do segundo (os segundos não "pulam")

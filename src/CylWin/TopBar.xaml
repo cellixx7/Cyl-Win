@@ -12,11 +12,56 @@
           BorderBrush="{StaticResource Edge}" BorderThickness="1" Padding="4,0,6,0">
     <Border.ContextMenu>
       <ContextMenu>
-        <MenuItem Header="Fixar barra (não esconder)" x:Name="PinItem" IsCheckable="True" Click="Pin_Click"/>
-        <MenuItem Header="Redefinir largura da barra" Click="ResetWidth_Click"/>
+        <!-- sistema -->
+        <MenuItem Header="Gerenciador de Tarefas" Click="MenuTaskMgr_Click">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE9D9;"/></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Mostrar área de trabalho" Click="MenuDesktop_Click">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE7F4;"/></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Explorador de Arquivos" Click="MenuExplorer_Click">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE8B7;"/></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Configurações do Windows" Click="MenuSettings_Click">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE713;"/></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Painel de Controle" Click="MenuControl_Click">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE912;"/></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Terminal (PowerShell)" Click="MenuTerminal_Click">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE756;"/></MenuItem.Icon>
+        </MenuItem>
         <Separator/>
-        <MenuItem Header="Reiniciar Cyl Win" Click="Restart_Click"/>
-        <MenuItem Header="Sair do Cyl Win" Click="Exit_Click"/>
+        <!-- energia -->
+        <MenuItem Header="Bloquear PC" Click="MenuLock_Click">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE72E;"/></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Energia">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE7E8;"/></MenuItem.Icon>
+          <MenuItem Header="Suspender" Click="MenuSleep_Click">
+            <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE708;"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="Reiniciar" Click="MenuReboot_Click">
+            <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE777;"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="Desligar" Click="MenuShutdown_Click">
+            <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE7E8;"/></MenuItem.Icon>
+          </MenuItem>
+        </MenuItem>
+        <Separator/>
+        <!-- Cyl Win -->
+        <MenuItem Header="Fixar barra (não esconder)" x:Name="PinItem" IsCheckable="True" Click="Pin_Click">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE718;"/></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Redefinir largura da barra" Click="ResetWidth_Click">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE740;"/></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Reiniciar Cyl Win" Click="Restart_Click">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE72C;"/></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Sair do Cyl Win" Click="Exit_Click">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE8BB;"/></MenuItem.Icon>
+        </MenuItem>
       </ContextMenu>
     </Border.ContextMenu>
 
