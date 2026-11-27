@@ -86,7 +86,10 @@
       </Button>
       <Button x:Name="CodeButton" DockPanel.Dock="Left" Style="{StaticResource BarButton}" Padding="7,0"
               Click="CodeButton_Click" ToolTip="Claude Code">
-        <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE756;"/>
+        <!-- o bonequinho em pixel do Claude Code: grade de 16 x 10, olhos vazados -->
+        <Path Width="19" Height="12" Stretch="Uniform" Fill="#FFD97757" FillRule="EvenOdd" SnapsToDevicePixels="True"
+              VerticalAlignment="Center"
+              Data="M2,0 H14 V8 H2 Z M4,2 H5 V4 H4 Z M11,2 H12 V4 H11 Z M0,4 H2 V6 H0 Z M14,4 H16 V6 H14 Z M3,8 H4 V10 H3 Z M5,8 H6 V10 H5 Z M10,8 H11 V10 H10 Z M12,8 H13 V10 H12 Z"/>
       </Button>
 
       <!-- Miniplayer do Spotify: só aparece quando o Spotify está aberto -->
