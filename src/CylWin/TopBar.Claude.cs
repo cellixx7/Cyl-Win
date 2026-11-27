@@ -177,7 +177,7 @@ public partial class TopBar
 
         // rodapé: outra pasta / abrir
         var foot = new DockPanel { Margin = new Thickness(0, 10, 0, 0), LastChildFill = false };
-        var other = SmallAction("\uE8DA", "Escolher outra pasta…", PickCodeFolder);
+        var other = SmallAction("\uE8DA", "Outra pasta…", PickCodeFolder);
         DockPanel.SetDock(other, Dock.Left);
         foot.Children.Add(other);
         _codeOpen = new Button
@@ -188,6 +188,37 @@ public partial class TopBar
         _codeOpen.Click += (_, _) => { if (_codeSelected is { } f) LaunchCode(f); };
         DockPanel.SetDock(_codeOpen, Dock.Right);
         foot.Children.Add(_codeOpen);
+        // Cyl Code Hub: vários Claudes numa janela, com orquestrador (na pasta escolhida, se houver)
+        if (ClaudeCode.HubExe() is not null)
+        {
+            var hub = new Button
+            {
+                Style = (Style)FindResource("DialogButton"), Height = 30, MinWidth = 0, Padding = new Thickness(10, 0, 10, 0),
+                Margin = new Thickness(0, 0, 6, 0), ToolTip = "Abrir no Cyl Code Hub (vários Claudes com orquestrador)",
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Children =
+                    {
+                        new System.Windows.Shapes.Path
+                        {
+                            Data = Geometry.Parse("F0 M2,0 H14 V8 H2 Z M4,2 H5 V4 H4 Z M11,2 H12 V4 H11 Z M0,4 H2 V6 H0 Z M14,4 H16 V6 H14 Z M3,8 H4 V10 H3 Z M5,8 H6 V10 H5 Z M10,8 H11 V10 H10 Z M12,8 H13 V10 H12 Z"),
+                            Fill = new SolidColorBrush(Color.FromRgb(0xD9, 0x77, 0x57)), Width = 16, Height = 10, Stretch = Stretch.Uniform,
+                            SnapsToDevicePixels = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0),
+                        },
+                        new TextBlock { Text = "Hub", VerticalAlignment = VerticalAlignment.Center },
+                    },
+                },
+            };
+            hub.Click += (_, _) =>
+            {
+                string? f = _codeSelected;
+                CloseCode();
+                if (!ClaudeCode.OpenHub(f)) ShowStatus("Não deu para abrir o Cyl Code Hub", 3);
+            };
+            DockPanel.SetDock(hub, Dock.Right);
+            foot.Children.Add(hub);
+        }
         root.Children.Add(foot);
 
         // sessões abertas

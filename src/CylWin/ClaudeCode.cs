@@ -71,6 +71,31 @@ internal static class ClaudeCode
         catch { }
     }
 
+    // ---------------- Cyl Code Hub ----------------
+
+    /// <summary>O Cyl Code Hub (vários Claude Code numa janela, com orquestrador), se estiver compilado.</summary>
+    public static string? HubExe()
+    {
+        string p = Path.Combine(Config.ClaudeCodeRoot, "Cyl-Code-Hub", "publish", "CylCodeHub.exe");
+        if (File.Exists(p)) return p;
+        p = @"D:\Projetos\Cyl-Code-Hub\publish\CylCodeHub.exe";
+        return File.Exists(p) ? p : null;
+    }
+
+    /// <summary>Abre o Hub (ou traz para a frente, se já estiver aberto), já no projeto da pasta.</summary>
+    public static bool OpenHub(string? folder)
+    {
+        if (HubExe() is not { } exe) return false;
+        try
+        {
+            var psi = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! };
+            if (folder is not null) { psi.ArgumentList.Add("--pasta"); psi.ArgumentList.Add(folder); Remember(folder); }
+            Process.Start(psi);
+            return true;
+        }
+        catch { return false; }
+    }
+
     // ---------------- Claude Code ----------------
 
     /// <summary>Caminho do claude.exe do Claude Code (instalação nativa em ~\.local\bin, ou no PATH).</summary>
