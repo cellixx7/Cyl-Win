@@ -1,10 +1,10 @@
 # Cyl Win (o app)
 
-Versão atual: **0.6.4**
+Versão atual: **0.7**
 
 O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do zero em C# (.NET 8 + WPF), sem depender de apps de terceiros.
 
-## O que a versão 0.6 faz
+## O que a versão 0.7 faz
 
 - **Barra de vidro no topo**, centralizada, que fica escondida e desce quando o mouse fica meio segundo na borda de cima.
 - **Botão "Cyl"**: com o mouse parado em cima por 0,5 s abre o modal do PC com CPU, temperatura, GPU, RAM, discos C: e D: (espaço livre e barra de ocupação) e tempo ligado. Clicando abre o Gerenciador de Tarefas.
@@ -21,6 +21,8 @@ O programa que desenha a interface do Cyl Win por cima do Windows 10. Feito do z
 - **Agenda por link e por conta**: dá para usar os links iCal (nunca expiram) e o login do Google juntos. Com login, as agendas da conta aparecem com caixinha para escolher; a que já vem por link não é baixada de novo. Se o login vencer, os eventos ficam com a última cópia, a hora fica âmbar e aparece **Entrar de novo**.
 - **Troca de versão sozinha**: `scripts\build-and-update.ps1` compila para `publish-next` e grava `update.ready` no fim. O Cyl Win aberto vê isso em até 2 s, mostra "Atualizando Cyl Win…", se fecha, copia a versão nova por cima e abre de novo com "Atualizado para x.y.z". No botão direito da barra também tem **Reiniciar Cyl Win**.
 - **Ícone de rede**: escondido por padrão (`showNetworkIcon` no config.json liga de novo).
+- **Modal do Spotify**: com o mouse parado no miniplayer abre a capa grande, música, artista, álbum, a barra de progresso com o tempo (clique ou arraste para pular para outro ponto) e anterior, tocar/pausar e próxima.
+- **Barra larga**: o botão ao lado do alfinete (ou o botão direito › Barra larga) alterna entre a barra compacta e a barra na largura da tela toda. Fica lembrado (`wide` no config.json).
 - **Alfinete** na direita: fixa a barra (não esconde). Fica lembrado entre aberturas. Também está no botão direito da barra, junto com **Sair**.
 
 ## Ligar o Google Agenda

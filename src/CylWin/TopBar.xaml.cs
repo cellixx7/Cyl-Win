@@ -58,6 +58,7 @@ public partial class TopBar : Window
         _popups.Add(_pc);
         HoverOpen(PcButton, OpenPcPopup);
         HoverOpen(VolButton, () => { if (_mixer?.Popup.IsOpen != true) OpenVolumePopup(); });
+        SetupSpotifyPopup();
         VolButton.MouseWheel += (_, e) => NudgeVolume(e.Delta > 0 ? 2 : -2);
 
         _mouseTimer.Tick += (_, _) => CheckMouse();
@@ -71,6 +72,7 @@ public partial class TopBar : Window
             _audio = new AudioCore(); // leve: só o ícone de som usa no começo
             Config.EnsureFile();
             SetPinned(Config.Pinned, save: false);
+            if (Config.Wide) SetWide(true, save: false);
             // a agenda só roda em segundo plano se o usuário colou um link do Google Agenda
             if (GoogleCalendar.LoggedIn || GoogleCalendar.Expired || Config.GoogleIcsUrls.Count > 0) { _agenda = new Agenda(); _ = RefreshAgendaAsync(); }
             // internet voltou: sincroniza a agenda na hora
@@ -115,12 +117,44 @@ public partial class TopBar : Window
         Native.MakeToolWindow(hwnd);
         Native.EnableBlur(hwnd);
 
+        ApplyShape();
+    }
+
+    private void ApplyShape()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
         var dpi = VisualTreeHelper.GetDpi(this);
         Native.RoundCorners(hwnd,
             (int)Math.Round(Width * dpi.DpiScaleX),
             (int)Math.Round(Height * dpi.DpiScaleY),
             (int)Math.Round(12 * dpi.DpiScaleX));
     }
+
+    // ---------------- barra compacta / larga ----------------
+
+    private const double CompactWidth = 760;
+    private const double WideMargin = 8; // folga nas laterais quando larga
+    private bool _wide;
+
+    /// <summary>Compacta (760 px, centralizada) ou larga (a tela toda, com uma folguinha nas laterais).</summary>
+    private void SetWide(bool wide, bool save)
+    {
+        _wide = wide;
+        Width = wide ? SystemParameters.PrimaryScreenWidth - 2 * WideMargin : CompactWidth;
+        Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
+        ApplyShape();
+        WideIcon.Text = wide ? "" : "";
+        WideIcon.Opacity = wide ? 1 : 0.55;
+        WideButton.ToolTip = wide ? "Compactar a barra" : "Expandir a barra";
+        WideItem.IsChecked = wide;
+        if (_glow is not null) { _glow.Width = Width; _glow.Left = Left; }
+        foreach (var hp in _popups) if (hp.Popup.IsOpen) Close(hp);
+        if (save) Config.Wide = wide;
+    }
+
+    private void WideButton_Click(object sender, RoutedEventArgs e) => SetWide(!_wide, save: true);
+    private void Wide_Click(object sender, RoutedEventArgs e) => SetWide(WideItem.IsChecked, save: true);
 
     // ---------------- mostrar / esconder ----------------
 
@@ -404,6 +438,7 @@ public partial class TopBar : Window
             Cover.Background = null;
             CoverIcon.Visibility = Visibility.Visible;
         }
+        if (_spot?.Popup.IsOpen == true) UpdateSpotifyPopup();
     }
 
     private void PlayerOpen_Click(object sender, RoutedEventArgs e) => Run("spotify:");

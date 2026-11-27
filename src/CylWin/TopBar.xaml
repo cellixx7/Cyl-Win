@@ -13,6 +13,7 @@
     <Border.ContextMenu>
       <ContextMenu>
         <MenuItem Header="Fixar barra (não esconder)" x:Name="PinItem" IsCheckable="True" Click="Pin_Click"/>
+        <MenuItem Header="Barra larga (tela toda)" x:Name="WideItem" IsCheckable="True" Click="Wide_Click"/>
         <Separator/>
         <MenuItem Header="Reiniciar Cyl Win" Click="Restart_Click"/>
         <MenuItem Header="Sair do Cyl Win" Click="Exit_Click"/>
@@ -85,6 +86,9 @@
             <TextBlock x:Name="DateText" Foreground="{StaticResource InkSoft}" Margin="0,0,8,0" VerticalAlignment="Center"/>
             <TextBlock x:Name="ClockText" FontWeight="SemiBold" VerticalAlignment="Center"/>
           </StackPanel>
+        </Button>
+        <Button x:Name="WideButton" Style="{StaticResource BarButton}" ToolTip="Expandir a barra" Click="WideButton_Click" Padding="6,0">
+          <TextBlock x:Name="WideIcon" Style="{StaticResource Icon}" FontSize="12" Text="&#xE740;" Opacity="0.55"/>
         </Button>
         <Button x:Name="PinButton" Style="{StaticResource BarButton}" ToolTip="Fixar a barra" Click="PinButton_Click">
           <TextBlock x:Name="PinIcon" Style="{StaticResource Icon}" FontSize="13" Text="&#xE718;" Opacity="0.55"/>
