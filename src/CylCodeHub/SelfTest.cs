@@ -21,15 +21,23 @@ internal static class SelfTest
         var log = new StringBuilder();
         void L(string s) { log.AppendLine($"{DateTime.Now:HH:mm:ss.fff} {s}"); }
         var p = hub.OpenProject(folder);
-        bool orqMode = Environment.GetEnvironmentVariable("CYLHUB_TESTE_ORQ") == "1";
+        string mode = Environment.GetEnvironmentVariable("CYLHUB_TESTE_MODO") ?? (Environment.GetEnvironmentVariable("CYLHUB_TESTE_ORQ") == "1" ? "orq" : "");
+        bool orqMode = mode.Length > 0;
         AgentSession s;
         if (orqMode)
         {
             s = hub.EnsureOrchestrator(p);
             s.Info.Model = "haiku";
             hub.SessionChanged += x => L($"[{x.Info.Name}] {x.State} · {x.Activity}");
-            L("lançando orquestrador");
-            hub.Launch(s, "Teste do Hub: crie um trabalhador chamado eco (pasta compartilhada, modelo haiku) com a tarefa 'Responda apenas: pong'. Depois use aguardar, leia o resultado com ler_resultado e me responda só: FEITO + o que o eco respondeu.");
+            L("lançando orquestrador, modo " + mode);
+            string prompt = mode switch
+            {
+                // o aviso automático: ele NÃO aguarda; o Hub tem que digitar o aviso no terminal dele
+                "aviso" => "Teste do Hub: crie um trabalhador chamado eco (pasta compartilhada, modelo haiku) com a tarefa 'Responda apenas: pong'. NÃO use aguardar: termine sua resposta logo depois de criar, dizendo só 'aguardando aviso'. Quando chegar uma linha [Cyl Hub], leia o resultado com ler_resultado e responda só: FEITO + o que o eco respondeu.",
+                "worktree" => "Teste do Hub: crie um trabalhador chamado arvore com isolamento worktree (modelo haiku) e a tarefa 'Crie o arquivo teste.txt com a palavra ola, faça commit, e no RESUMO diga a pasta atual (pwd) e a branch atual'. Use aguardar, leia o resultado e responda só: FEITO + a pasta e a branch que ele informou.",
+                _ => "Teste do Hub: crie um trabalhador chamado eco (pasta compartilhada, modelo haiku) com a tarefa 'Responda apenas: pong'. Depois use aguardar, leia o resultado com ler_resultado e me responda só: FEITO + o que o eco respondeu.",
+            };
+            hub.Launch(s, prompt);
         }
         else
         {
@@ -41,8 +49,17 @@ internal static class SelfTest
         var sw = Stopwatch.StartNew();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         bool shot1 = false, shot2 = false;
+        var trusted = new HashSet<AgentSession>();
         timer.Tick += (_, _) =>
         {
+            // pasta de teste criada por mim: responde "Sim, confio" no lugar do usuário
+            foreach (var x in hub.Of(p).Where(x => x.State == AgentState.NeedsYou && x.Activity.StartsWith("confirme") && trusted.Add(x)).ToList())
+            {
+                L($"[{x.Info.Name}] confirmando a pasta de teste");
+                var t = x.Term;
+                t?.WriteToTerm("\x1b[B");
+                Task.Delay(400).ContinueWith(_ => t?.WriteToTerm("\r"));
+            }
             if (!shot1 && s.State == AgentState.Working) { shot1 = true; Capture(w, Path.Combine(outDir, "1-abrindo.png")); }
             bool finished = s.State == AgentState.Done && (!orqMode || s.LastResult(false).Contains("FEITO"));
             if (finished && !shot2) { shot2 = true; Capture(w, Path.Combine(outDir, "2-respondeu.png")); }

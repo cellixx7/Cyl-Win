@@ -96,6 +96,12 @@ internal sealed class AgentSession
         Info.Started = true;
         SetState(AgentState.Starting, "iniciando");
         term.TermReady += (_, _) => Watch(term);
+        // sem SessionStart em alguns segundos: quase sempre é a pergunta "confia nesta pasta?"
+        Task.Delay(6000).ContinueWith(_ =>
+        {
+            if (Term == term && State == AgentState.Starting)
+                SetState(AgentState.NeedsYou, "confirme no terminal (confiar na pasta?)");
+        });
         return (term, cmd, cwd);
     }
 

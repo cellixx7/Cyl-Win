@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private TerminalTile? _focused;
     private readonly DispatcherTimer _memTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private bool _closingConfirmed;
+    private readonly HashSet<(AgentSession, DateTime)> _flashed = new();
 
     private Settings S => Config.Current;
 
@@ -284,6 +285,9 @@ public partial class MainWindow : Window
         RenderProjects();
         Layout();
         UpdateMem();
+        // janela no fundo: pisca na barra de tarefas quando alguém precisa de você ou o orquestrador respondeu
+        if (!IsActive && (s.State == AgentState.NeedsYou || (s.State == AgentState.Done && s.Info.Orchestrator)) && _flashed.Add((s, s.StateSince)))
+            FlashTaskbar();
     }
 
     private void OnSessionRemoved(AgentSession s)
