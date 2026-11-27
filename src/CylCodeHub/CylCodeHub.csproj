@@ -9,6 +9,10 @@
     <RootNamespace>CylCodeHub</RootNamespace>
     <Version>0.1.0</Version>
     <ApplicationIcon>icone.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <DebugType>none</DebugType>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
 
     <!-- Menos memória: coletor de lixo simples, sem otimizações que guardam dados extras. -->
     <ServerGarbageCollection>false</ServerGarbageCollection>
@@ -23,4 +27,9 @@
   <ItemGroup>
     <Resource Include="icone.ico" />
   </ItemGroup>
+  <!-- os símbolos de depuração do terminal nativo pesam 85 MB e não servem para rodar -->
+  <Target Name="TiraPdbNativo" AfterTargets="Publish">
+    <ItemGroup><PdbNativo Include="$(PublishDir)Microsoft.Terminal.Control.pdb" /></ItemGroup>
+    <Delete Files="@(PdbNativo)" />
+  </Target>
 </Project>
