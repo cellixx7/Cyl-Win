@@ -78,7 +78,7 @@ internal sealed class TaskDock : Window
         ResizeMode = ResizeMode.NoResize;
         Height = DockHeight;
         Width = 300;
-        FontFamily = new FontFamily("Segoe UI");
+        FontFamily = Theme.UiFont;
         FontSize = 13;
         Foreground = (Brush)FindResource("Ink");
 
@@ -102,12 +102,7 @@ internal sealed class TaskDock : Window
         grid.Children.Add(sep);
         grid.Children.Add(_items);
 
-        _shell = new Border
-        {
-            CornerRadius = new CornerRadius(12), Background = (Brush)FindResource("Glass"),
-            BorderBrush = (Brush)FindResource("Edge"), BorderThickness = new Thickness(1),
-            Padding = new Thickness(4, 0, 8, 0), Child = grid,
-        };
+        _shell = new GlassBorder { Padding = new Thickness(5, 0, 9, 0), Child = grid };
         Content = _shell;
 
         _items.AllowDrop = true;
@@ -122,6 +117,7 @@ internal sealed class TaskDock : Window
             var hwnd = new WindowInteropHelper(this).Handle;
             Native.MakeToolWindow(hwnd);
             Native.EnableBlur(hwnd);
+            _ = new ShadowWindow(this, Theme.RadiusSurface); // sombra suave, segue a dock
             // o Explorer reiniciou: a barra do Windows volta sozinha; esconde de novo
             _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
             HwndSource.FromHwnd(hwnd)?.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
@@ -339,7 +335,7 @@ internal sealed class TaskDock : Window
     {
         ClosePreview();
         _menuOutside?.Stop();
-        _menu = new ContextMenu { PlacementTarget = item.Button, Placement = System.Windows.Controls.Primitives.PlacementMode.Top, VerticalOffset = -8 };
+        _menu = new ContextMenu { PlacementTarget = item.Button, Placement = System.Windows.Controls.Primitives.PlacementMode.Top, VerticalOffset = Theme.MenuPad - 8 };
         MenuItem Entry(string text, string glyph, Action click)
         {
             var mi = new MenuItem { Header = text, Icon = new TextBlock { Style = (Style)FindResource("Icon"), FontSize = 14, Text = glyph } };
@@ -524,7 +520,7 @@ internal sealed class TaskDock : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return;
         var dpi = VisualTreeHelper.GetDpi(this);
-        Native.RoundCorners(hwnd, (int)Math.Round(Width * dpi.DpiScaleX), (int)Math.Round(Height * dpi.DpiScaleY), (int)Math.Round(12 * dpi.DpiScaleX));
+        Native.RoundCorners(hwnd, (int)Math.Round(Width * dpi.DpiScaleX), (int)Math.Round(Height * dpi.DpiScaleY), (int)Math.Round(Theme.RadiusSurface * dpi.DpiScaleX));
     }
 
     private void SetupResize()

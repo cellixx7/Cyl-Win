@@ -86,7 +86,7 @@ public sealed class GoogleCalendar
                 : "<h2>Não deu certo</h2><p>O login foi cancelado ou expirou. Tente de novo pelo Cyl Win.</p>";
             byte[] body = Encoding.UTF8.GetBytes(
                 "<html><head><meta charset='utf-8'><title>Cyl Win</title></head>" +
-                "<body style='font-family:Segoe UI;background:#0C2230;color:#fff;padding:40px'>" + page + "</body></html>");
+                "<body style='font-family:Segoe UI;background:" + Theme.Css("Surface") + ";color:" + Theme.Css("Text") + ";padding:40px'>" + page + "</body></html>");
             string head = $"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";
             await stream.WriteAsync(Encoding.ASCII.GetBytes(head), cts.Token);
             await stream.WriteAsync(body, cts.Token);

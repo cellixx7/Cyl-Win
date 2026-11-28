@@ -10,8 +10,8 @@ namespace CylWin;
 /// e devolve tudo ao sair: a barra volta a aparecer e a área de trabalho volta a descontar a barra.
 ///   - "hideWindowsTaskbar": false no config.json desliga.
 ///   - Se o Explorer reiniciar ou a barra reaparecer, esconde de novo.
-///   - Um vigia mínimo (cmd escondido) devolve a barra se o Cyl Win morrer sem conseguir devolver
-///     (finalizado no Gerenciador de Tarefas, por exemplo). Emergência: scripts\restaurar-barra-windows.ps1.
+///   - Um vigia (o próprio CylWin.exe com --vigia, ~2 MB, sem consultar nada) devolve a barra se o Cyl Win
+///     morrer sem devolver ou TRAVAR (sinal de vida parado por 10 s). Emergência: scripts\restaurar-barra-windows.ps1.
 /// </summary>
 internal static class TaskbarHider
 {
@@ -81,14 +81,26 @@ internal static class TaskbarHider
     {
         if (!_active) return;
         _active = false;
+        ShowBars();
+        StopWatch();
+    }
+
+    /// <summary>Mostra a barra do Windows e devolve a área de trabalho de antes (sem mexer no estado).</summary>
+    private static void ShowBars()
+    {
         try
         {
+            if (FindWindow("Shell_TrayWnd", null) == IntPtr.Zero)
+            {
+                // o Explorer não está rodando: abre ele (a barra vem junto)
+                Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true })?.Dispose();
+                return;
+            }
             foreach (var h in Bars()) ShowWindow(h, 5 /*SW_SHOW*/);
             var work = ExplorerWorkArea();
             SystemParametersInfo(0x002F, 0, ref work, 0x02);
         }
         catch { }
-        StopWatch();
     }
 
     private static RECT Screen() => new() { Left = 0, Top = 0, Right = GetSystemMetrics(0), Bottom = GetSystemMetrics(1) };
@@ -117,33 +129,55 @@ internal static class TaskbarHider
         while ((h = FindWindowEx(IntPtr.Zero, h, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero) yield return h;
     }
 
-    // ---------------- vigia ----------------
+    // ---------------- sinal de vida (heartbeat) ----------------
+
+    private const string BeatName = @"Local\CylWin.Heartbeat";
+    private static System.IO.MemoryMappedFiles.MemoryMappedFile? _beatFile;
+    private static System.IO.MemoryMappedFiles.MemoryMappedViewAccessor? _beat;
+    private static System.Windows.Threading.DispatcherTimer? _beatTimer;
 
     /// <summary>
-    /// Um cmd escondido que espera o Cyl Win sair e roda o script que devolve a barra (o script não
-    /// faz nada se a barra já estiver à vista ou se um Cyl Win novo já tiver aberto). Gasta quase
-    /// nada: um cmd parado com um "ping" de espera a cada 3 s.
+    /// O sinal de vida: a thread da tela grava a hora (relógio do Windows) numa memória
+    /// compartilhada a cada 2 s. Se o Cyl Win travar, o sinal para e o vigia devolve a barra.
+    /// </summary>
+    public static void StartHeartbeat()
+    {
+        try
+        {
+            _beatFile = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateOrOpen(BeatName, 8);
+            _beat = _beatFile.CreateViewAccessor(0, 8);
+            _beat.Write(0, Environment.TickCount64);
+            _beatTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _beatTimer.Tick += (_, _) => _beat?.Write(0, Environment.TickCount64);
+            _beatTimer.Start();
+        }
+        catch { }
+    }
+
+    // ---------------- vigia ----------------
+
+    public const string WatchArg = "--vigia";
+
+    /// <summary>
+    /// Abre o próprio CylWin.exe em modo vigia (sem janela, sem WPF, ~2 MB). Ele devolve a barra do
+    /// Windows se o Cyl Win morrer sem devolver (finalizado à força) ou TRAVAR (sinal de vida parado
+    /// por 10 s); destravando, o Cyl Win esconde a barra de novo. Saída normal: é encerrado antes.
     /// </summary>
     private static void StartWatch()
     {
         try
         {
+            // cópia do script de emergência, sempre à mão em %APPDATA%\CylWin
             string dir = Config.Folder;
             Directory.CreateDirectory(dir);
-            string ps1 = Path.Combine(dir, "restaurar-barra-windows.ps1");
-            File.WriteAllText(ps1, RestoreScript, new UTF8Encoding(true));
-            string cmd = Path.Combine(dir, "vigia-barra.cmd");
-            int pid = Environment.ProcessId;
-            File.WriteAllText(cmd,
-                "@echo off\r\n" +
-                ":loop\r\n" +
-                "ping -n 4 127.0.0.1 >nul\r\n" +
-                $"tasklist /fi \"PID eq {pid}\" /nh 2>nul | find \"{pid}\" >nul && goto loop\r\n" +
-                $"powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{ps1}\" -Vigia\r\n",
-                Encoding.ASCII);
-            _watch = Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{cmd}\"")
+            File.WriteAllText(Path.Combine(dir, "restaurar-barra-windows.ps1"), RestoreScript, new UTF8Encoding(true));
+            try { File.Delete(Path.Combine(dir, "vigia-barra.cmd")); } catch { } // o vigia antigo (0.10.0)
+
+            string exe = Environment.ProcessPath ?? "";
+            if (exe.Length == 0) return;
+            _watch = Process.Start(new ProcessStartInfo(exe, $"{WatchArg} {Environment.ProcessId}")
             {
-                UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
+                UseShellExecute = false, CreateNoWindow = true,
             });
         }
         catch { }
@@ -152,8 +186,51 @@ internal static class TaskbarHider
     private static void StopWatch()
     {
         // saída limpa: a barra já voltou, o vigia não precisa fazer nada
-        try { if (_watch is { HasExited: false }) _watch.Kill(entireProcessTree: true); } catch { }
+        try { if (_watch is { HasExited: false }) _watch.Kill(); } catch { }
         _watch = null;
+    }
+
+    /// <summary>
+    /// O processo vigia. Acorda a cada 2 s (ou na hora em que o Cyl Win termina — o Windows avisa):
+    /// sinal de vida parado há mais de 10 s = travado → mostra a barra do Windows; processo terminou
+    /// e nenhum Cyl Win novo abriu em 6 s → devolve a barra. Suspensão do PC não conta como travamento.
+    /// </summary>
+    public static int RunWatch(int pid)
+    {
+        IntPtr h = OpenProcess(0x00100000 /*SYNCHRONIZE*/, false, (uint)pid);
+        if (h == IntPtr.Zero) return 1;
+        SetProcessWorkingSetSize(GetCurrentProcess(), -1, -1); // parado: quase nada de memória
+
+        System.IO.MemoryMappedFiles.MemoryMappedViewAccessor? beat = null;
+        bool shownForHang = false;
+        long last = Environment.TickCount64;
+        while (WaitForSingleObject(h, 2000) == 0x102 /*WAIT_TIMEOUT*/)
+        {
+            long now = Environment.TickCount64;
+            bool slept = now - last > 6000; // a espera demorou demais: o PC dormiu
+            last = now;
+            if (beat is null)
+            {
+                try { beat = System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting(BeatName).CreateViewAccessor(0, 8); SetProcessWorkingSetSize(GetCurrentProcess(), -1, -1); }
+                catch { continue; } // o Cyl Win ainda não criou o sinal
+            }
+            long age = now - beat.ReadInt64(0);
+            if (age > 10000 && !slept && !shownForHang)
+            {
+                var tray = FindWindow("Shell_TrayWnd", null);
+                if (tray == IntPtr.Zero || !IsWindowVisible(tray)) { ShowBars(); shownForHang = true; }
+            }
+            else if (age < 4000) shownForHang = false; // destravou: o Cyl Win esconde de novo sozinho
+        }
+        CloseHandle(h);
+
+        // dá tempo para uma versão nova (atualização/reinício) abrir; se abriu, ela cuida da barra
+        Thread.Sleep(6000);
+        try { using var m = Mutex.OpenExisting("CylWin.SingleInstance"); return 0; } catch { } // há um Cyl Win aberto
+        var main = FindWindow("Shell_TrayWnd", null);
+        if (main != IntPtr.Zero && IsWindowVisible(main)) return 0;
+        ShowBars();
+        return 0;
     }
 
     /// <summary>O mesmo de scripts\restaurar-barra-windows.ps1.</summary>
@@ -209,6 +286,11 @@ internal static class TaskbarHider
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int i);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SystemParametersInfo(uint action, uint param, ref RECT r, uint flags);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] private static extern uint WaitForSingleObject(IntPtr h, uint ms);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] private static extern bool SetProcessWorkingSetSize(IntPtr p, nint min, nint max);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("shell32.dll")] private static extern IntPtr SHAppBarMessage(uint msg, ref APPBARDATA data);
 }

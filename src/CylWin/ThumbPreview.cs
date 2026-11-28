@@ -31,7 +31,7 @@ internal sealed class ThumbPreview : Window
         Topmost = true;
         SizeToContent = SizeToContent.WidthAndHeight;
         Background = Brushes.Transparent;
-        FontFamily = new FontFamily("Segoe UI");
+        FontFamily = Theme.UiFont;
         FontSize = 12;
         Foreground = (Brush)FindResource("Ink");
 
@@ -62,13 +62,13 @@ internal sealed class ThumbPreview : Window
             head.Children.Add(title);
 
             // o lugar da miniatura (o DWM desenha por cima); minimizada não tem imagem: mostra o ícone grande
-            var box = new Border { Width = ThumbW, Height = ThumbH, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)) };
+            var box = new Border { Width = ThumbW, Height = ThumbH, CornerRadius = new CornerRadius(Theme.RadiusItem), Background = (Brush)FindResource("Scrim") };
             if (w.Minimized && icon is not null)
                 box.Child = new Image { Source = icon, Width = 40, Height = 40, Opacity = 0.8 };
 
             var card = new Border
             {
-                Width = ThumbW + 16, Padding = new Thickness(8), CornerRadius = new CornerRadius(10), Margin = new Thickness(3, 0, 3, 0),
+                Width = ThumbW + 16, Padding = new Thickness(8), CornerRadius = new CornerRadius(Theme.RadiusItem), Margin = new Thickness(3, 0, 3, 0),
                 Background = Brushes.Transparent, Cursor = Cursors.Hand,
                 Child = new StackPanel { Children = { head, box } },
             };
@@ -79,10 +79,9 @@ internal sealed class ThumbPreview : Window
             row.Children.Add(card);
         }
 
-        Content = new Border
+        Content = new GlassBorder
         {
-            CornerRadius = new CornerRadius(12), Background = new SolidColorBrush(Color.FromArgb(0xB0, 0x0C, 0x22, 0x30)),
-            BorderBrush = (Brush)FindResource("Edge"), BorderThickness = new Thickness(1),
+            Elevated = true,
             Padding = windows.Count == 0 ? new Thickness(12, 8, 12, 8) : new Thickness(6, 8, 6, 8), Child = row,
         };
 
@@ -94,6 +93,7 @@ internal sealed class ThumbPreview : Window
             var m = new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
             DwmExtendFrameIntoClientArea(_hwnd, ref m);
             Native.EnableBlur(_hwnd);
+            _ = new ShadowWindow(this, Theme.RadiusSurface, true);
         };
         SizeChanged += (_, _) => { Place(); Shape(); UpdateThumbs(); };
         Closed += (_, _) => Unregister();
@@ -111,7 +111,7 @@ internal sealed class ThumbPreview : Window
     {
         if (_hwnd == IntPtr.Zero) return;
         var dpi = VisualTreeHelper.GetDpi(this);
-        Native.RoundCorners(_hwnd, (int)Math.Round(ActualWidth * dpi.DpiScaleX), (int)Math.Round(ActualHeight * dpi.DpiScaleY), (int)Math.Round(12 * dpi.DpiScaleX));
+        Native.RoundCorners(_hwnd, (int)Math.Round(ActualWidth * dpi.DpiScaleX), (int)Math.Round(ActualHeight * dpi.DpiScaleY), (int)Math.Round(Theme.RadiusSurface * dpi.DpiScaleX));
     }
 
     /// <summary>Registra (uma vez) e posiciona cada miniatura no seu lugar, mantendo a proporção da janela.</summary>

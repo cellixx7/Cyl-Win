@@ -60,7 +60,7 @@ public partial class TopBar
 
         public HoverBorder(UIElement el, Brush accent) : base(el)
         {
-            var c = accent is SolidColorBrush s ? s.Color : Color.FromRgb(0x22, 0xD3, 0xEE);
+            var c = accent is SolidColorBrush s ? s.Color : Theme.Color("Accent");
             var light = Color.FromArgb(230,
                 (byte)(c.R + (255 - c.R) * 0.6), (byte)(c.G + (255 - c.G) * 0.6), (byte)(c.B + (255 - c.B) * 0.6));
             _pen = new Pen(new SolidColorBrush(light), 1.2);

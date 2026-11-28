@@ -166,30 +166,63 @@ internal static class Native
     private struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
 
     /// <summary>
-    /// Tem um jogo/vídeo em tela cheia na frente? Pergunta ao Windows (D3D exclusivo, modo
-    /// apresentação, "ocupado") e confere se a janela da frente cobre o monitor inteiro (tela
-    /// cheia sem borda). Ignora a área de trabalho, a barra de tarefas e o próprio Cyl Win.
+    /// Tem um jogo/vídeo em tela cheia na frente? A janela da frente precisa cobrir o monitor
+    /// inteiro e NÃO estar maximizada (com a barra do Windows escondida, uma janela maximizada
+    /// também ocupa a tela toda, mas não é tela cheia: navegadores, jogos e players saem do
+    /// "maximizado" ao entrar em tela cheia). Jogo em D3D exclusivo / modo apresentação, que o
+    /// Windows informa, conta sempre. Ignora a área de trabalho, janelas escondidas (cloaked),
+    /// o próprio Cyl Win e os programas em "fullscreenIgnore" no config.json.
     /// </summary>
     public static bool ForegroundIsFullscreen(IntPtr self)
     {
-        if (SHQueryUserNotificationState(out int state) == 0 && state is 2 or 3 or 4) return true;
-
         IntPtr fg = GetForegroundWindow();
         if (fg == IntPtr.Zero || fg == self) return false;
         var cls = new System.Text.StringBuilder(64);
         GetClassName(fg, cls, cls.Capacity);
         if (cls.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
+        if (DwmGetWindowAttribute(fg, 14 /*DWMWA_CLOAKED*/, out int cloaked, 4) == 0 && cloaked != 0) return false;
+        if (IsZoomed(fg)) return false;
 
-        // janela maximizada com barra de título não é tela cheia (ela passa um pouco da borda)
-        long style = GetWindowLongPtr(fg, -16 /*GWL_STYLE*/).ToInt64();
-        if (IsZoomed(fg) && (style & 0x00C00000 /*WS_CAPTION*/) == 0x00C00000) return false;
-
-        if (!GetWindowRect(fg, out var w)) return false;
-        var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        if (!GetMonitorInfo(MonitorFromWindow(fg, 2 /*MONITOR_DEFAULTTONEAREST*/), ref mi)) return false;
-        var m = mi.rcMonitor;
-        return w.Left <= m.Left && w.Top <= m.Top && w.Right >= m.Right && w.Bottom >= m.Bottom;
+        bool exclusive = SHQueryUserNotificationState(out int state) == 0 && state is 3 /*D3D*/ or 4 /*apresentação*/;
+        if (!exclusive)
+        {
+            if (!GetWindowRect(fg, out var w)) return false;
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (!GetMonitorInfo(MonitorFromWindow(fg, 2 /*MONITOR_DEFAULTTONEAREST*/), ref mi)) return false;
+            var m = mi.rcMonitor;
+            if (!(w.Left <= m.Left && w.Top <= m.Top && w.Right >= m.Right && w.Bottom >= m.Bottom)) return false;
+        }
+        return !Ignored(fg);
     }
+
+    private static uint _ignoredPid;
+    private static bool _ignoredAnswer;
+
+    /// <summary>Programa da lista "fullscreenIgnore" (nome do .exe, sem extensão)? Guarda a última resposta.</summary>
+    private static bool Ignored(IntPtr hwnd)
+    {
+        GetWindowThreadProcessId(hwnd, out uint pid);
+        if (pid == _ignoredPid) return _ignoredAnswer;
+        _ignoredPid = pid;
+        _ignoredAnswer = false;
+        try
+        {
+            var list = Config.FullscreenIgnore;
+            if (list.Count > 0)
+            {
+                using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+                _ignoredAnswer = list.Contains(p.ProcessName, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+        catch { }
+        return _ignoredAnswer;
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
 
     // ---------- CPU ----------
     [DllImport("kernel32.dll")]

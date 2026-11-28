@@ -1,25 +1,21 @@
 <Application x:Class="CylWin.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:CylWin"
              ShutdownMode="OnExplicitShutdown">
   <Application.Resources>
-    <!-- Cores do Cyl Win -->
-    <SolidColorBrush x:Key="Glass" Color="#800C2230"/>
-    <SolidColorBrush x:Key="GlassStrong" Color="#EB0C2230"/>
-    <SolidColorBrush x:Key="Edge" Color="#29FFFFFF"/>
-    <SolidColorBrush x:Key="Ink" Color="#FFFFFFFF"/>
-    <SolidColorBrush x:Key="InkSoft" Color="#B3FFFFFF"/>
-    <SolidColorBrush x:Key="Accent" Color="#FF22D3EE"/>
-    <SolidColorBrush x:Key="AccentSoft" Color="#FF7EE7F7"/>
-    <SolidColorBrush x:Key="Warm" Color="#FFFBBF24"/>
-    <SolidColorBrush x:Key="Track" Color="#26FFFFFF"/>
-    <SolidColorBrush x:Key="Hover" Color="#24FFFFFF"/>
-    <FontFamily x:Key="Icons">Segoe MDL2 Assets</FontFamily>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Theme/Tokens.xaml"/>
+        <ResourceDictionary Source="Theme/Icons.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
 
+    <!-- Botão da barra: sem fundo; no hover a borda roxa acende em 300ms; no clique encolhe para 0,96 -->
     <Style x:Key="BarButton" TargetType="Button">
-      <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-      <Setter Property="FontFamily" Value="Segoe UI"/>
-      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Foreground" Value="{StaticResource TextLabel}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="FontFamily" Value="{StaticResource Font.Ui}"/>
+      <Setter Property="FontSize" Value="{StaticResource T.Body}"/>
       <Setter Property="Height" Value="30"/>
       <Setter Property="MinWidth" Value="30"/>
       <Setter Property="Padding" Value="8,0"/>
@@ -28,17 +24,51 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Bg" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
-              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
-            </Border>
+            <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
+              <Grid.RenderTransform><ScaleTransform x:Name="Press"/></Grid.RenderTransform>
+              <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="{StaticResource R.Item}" Padding="{TemplateBinding Padding}">
+                <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+              </Border>
+              <Border x:Name="Ring" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="{StaticResource R.Item}"
+                      Opacity="0" IsHitTestVisible="False"/>
+            </Grid>
             <ControlTemplate.Triggers>
-              <!-- hover discreto: sem fundo, só um contorno fino bem leve -->
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bg" Property="BorderBrush" Value="#2EFFFFFF"/>
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard><DoubleAnimation Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" To="0.6"
+                                                 Duration="{StaticResource M.Slow}" EasingFunction="{StaticResource M.EaseOut}"/></Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard><DoubleAnimation Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" To="0"
+                                                 Duration="{StaticResource M.Slow}" EasingFunction="{StaticResource M.EaseOut}"/></Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
+                <Setter Property="Foreground" Value="{StaticResource Text}"/>
               </Trigger>
-              <!-- itens que abrem modal por hover: nem isso, a borda que se preenche é desenhada à parte -->
+              <Trigger Property="IsPressed" Value="True">
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleX" To="0.96" Duration="{StaticResource M.Fast}" EasingFunction="{StaticResource M.EaseOut}"/>
+                      <DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleY" To="0.96" Duration="{StaticResource M.Fast}" EasingFunction="{StaticResource M.EaseOut}"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleX" To="1" Duration="{StaticResource M.Base}" EasingFunction="{StaticResource M.EaseOut}"/>
+                      <DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleY" To="1" Duration="{StaticResource M.Base}" EasingFunction="{StaticResource M.EaseOut}"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
+              </Trigger>
+              <!-- itens que abrem modal por hover: a borda que se preenche é desenhada à parte -->
               <Trigger Property="Tag" Value="hover-border">
-                <Setter TargetName="Bg" Property="BorderBrush" Value="Transparent"/>
+                <Setter TargetName="Ring" Property="Visibility" Value="Collapsed"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -80,7 +110,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="RepeatButton">
             <Grid Background="Transparent">
-              <Border Height="5" CornerRadius="3" Background="{StaticResource Accent}" VerticalAlignment="Center"/>
+              <Border Height="5" CornerRadius="2" Background="{StaticResource Accent}" VerticalAlignment="Center"/>
             </Grid>
           </ControlTemplate>
         </Setter.Value>
@@ -120,7 +150,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="Slider">
             <Grid Background="Transparent">
-              <Border Height="5" CornerRadius="3" Background="{StaticResource Track}" VerticalAlignment="Center"/>
+              <Border Height="5" CornerRadius="2" Background="{StaticResource Track}" VerticalAlignment="Center"/>
               <Track x:Name="PART_Track">
                 <Track.DecreaseRepeatButton>
                   <RepeatButton Style="{StaticResource SliderFill}" Command="Slider.DecreaseLarge"/>
@@ -141,15 +171,39 @@
     <!-- Menu do botão direito: vidro escuro, cantos arredondados, ícones MDL2 -->
     <Style TargetType="ContextMenu">
       <Setter Property="HasDropShadow" Value="False"/>
+      <!-- o painel fica dentro de uma margem para a sombra: compensa para abrir no lugar do clique -->
+      <Setter Property="HorizontalOffset" Value="-28"/>
+      <Setter Property="VerticalOffset" Value="-28"/>
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontFamily" Value="{StaticResource Font.Ui}"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ContextMenu">
-            <Border Background="{StaticResource GlassStrong}" BorderBrush="{StaticResource Edge}" BorderThickness="1"
-                    CornerRadius="12" Padding="5" MinWidth="230">
-              <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+            <Grid>
+              <Border CornerRadius="{StaticResource R.Surface}" Background="{StaticResource ShadowInk}" Opacity="0.55" Margin="28,36,28,20" IsHitTestVisible="False">
+                <Border.Effect><BlurEffect Radius="24" RenderingBias="Performance"/></Border.Effect>
+              </Border>
+              <local:GlassBorder Elevated="True" CornerRadius="{StaticResource R.Surface}" Padding="4" MinWidth="232" Margin="28">
+                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+              </local:GlassBorder>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Dica (tooltip): clara, texto escuro, raio de item -->
+    <Style TargetType="ToolTip">
+      <Setter Property="HasDropShadow" Value="False"/>
+      <Setter Property="Foreground" Value="{StaticResource TooltipText}"/>
+      <Setter Property="FontFamily" Value="{StaticResource Font.Ui}"/>
+      <Setter Property="FontSize" Value="{StaticResource T.Small}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToolTip">
+            <Border Background="{StaticResource TooltipBg}" CornerRadius="{StaticResource R.Item}" Padding="8,4,8,5" Margin="0,4,0,4">
+              <ContentPresenter TextElement.FontWeight="SemiBold"/>
             </Border>
           </ControlTemplate>
         </Setter.Value>
@@ -172,7 +226,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="MenuItem">
-            <Border x:Name="Bd" Background="Transparent" CornerRadius="7" Padding="8,6,10,6" Margin="0,1">
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="{StaticResource R.Item}" Padding="8,7,10,7" Margin="0,1">
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="28"/>
@@ -181,19 +235,23 @@
                 </Grid.ColumnDefinitions>
                 <ContentPresenter x:Name="IconHost" ContentSource="Icon" VerticalAlignment="Center" HorizontalAlignment="Left"
                                   TextElement.Foreground="{StaticResource AccentSoft}"/>
-                <TextBlock x:Name="Check" Style="{StaticResource Icon}" FontSize="13" Text="&#xE73E;" Visibility="Collapsed"
-                           Foreground="{StaticResource Accent}" HorizontalAlignment="Left"/>
+                <local:LineIcon x:Name="Check" Data="{StaticResource I.Check}" Size="15" Visibility="Collapsed"
+                                Foreground="{StaticResource Accent}" HorizontalAlignment="Left"/>
                 <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
-                <TextBlock x:Name="Arrow" Grid.Column="2" Style="{StaticResource Icon}" FontSize="10" Text="&#xE76C;"
-                           Margin="12,0,0,0" Visibility="Collapsed" Foreground="{StaticResource InkSoft}"/>
+                <local:LineIcon x:Name="Arrow" Grid.Column="2" Data="{StaticResource I.ChevronRight}" Size="13"
+                                Margin="12,0,0,0" Visibility="Collapsed" Foreground="{StaticResource TextSoft}"/>
                 <Popup x:Name="PART_Popup" IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
-                       Placement="Right" HorizontalOffset="8" VerticalOffset="-6" AllowsTransparency="True"
+                       Placement="Right" HorizontalOffset="-20" VerticalOffset="-35" AllowsTransparency="True"
                        Focusable="False" PopupAnimation="Fade">
-                  <Border Background="{StaticResource GlassStrong}" BorderBrush="{StaticResource Edge}" BorderThickness="1"
-                          CornerRadius="12" Padding="5" MinWidth="180"
-                          TextElement.FontFamily="Segoe UI" TextElement.FontSize="13">
-                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
-                  </Border>
+                  <Grid>
+                    <Border CornerRadius="{StaticResource R.Surface}" Background="{StaticResource ShadowInk}" Opacity="0.55" Margin="28,36,28,20" IsHitTestVisible="False">
+                      <Border.Effect><BlurEffect Radius="24" RenderingBias="Performance"/></Border.Effect>
+                    </Border>
+                    <local:GlassBorder Elevated="True" CornerRadius="{StaticResource R.Surface}" Padding="4" MinWidth="180" Margin="28"
+                                       TextElement.FontFamily="{StaticResource Font.Ui}" TextElement.FontSize="13">
+                      <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                    </local:GlassBorder>
+                  </Grid>
                 </Popup>
               </Grid>
             </Border>
@@ -222,7 +280,7 @@
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
       <Setter Property="Background" Value="{StaticResource Track}"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontFamily" Value="{StaticResource Font.Ui}"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="Height" Value="32"/>
       <Setter Property="MinWidth" Value="100"/>
@@ -232,15 +290,15 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                    BorderThickness="1" CornerRadius="{StaticResource R.Item}" Padding="{TemplateBinding Padding}">
               <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bg" Property="BorderBrush" Value="#59FFFFFF"/>
+                <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource InkFaint}"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Bg" Property="BorderBrush" Value="#59FFFFFF"/>
+                <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource InkFaint}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -254,5 +312,6 @@
       <Setter Property="MinWidth" Value="26"/>
       <Setter Property="Padding" Value="5,0"/>
     </Style>
+    </ResourceDictionary>
   </Application.Resources>
 </Application>

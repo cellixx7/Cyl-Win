@@ -28,7 +28,7 @@ internal sealed class WeatherBox : Window
         ResizeMode = ResizeMode.NoResize;
         Height = height;
         SizeToContent = SizeToContent.Width;
-        FontFamily = new FontFamily("Segoe UI");
+        FontFamily = Theme.UiFont;
         FontSize = 13;
         Foreground = (Brush)FindResource("Ink");
 
@@ -43,18 +43,14 @@ internal sealed class WeatherBox : Window
             Style = (Style)FindResource("BarButton"),
             Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { _icon, _temp } },
         };
-        Content = new Border
-        {
-            CornerRadius = new CornerRadius(12), Background = (Brush)FindResource("Glass"),
-            BorderBrush = (Brush)FindResource("Edge"), BorderThickness = new Thickness(1),
-            Padding = new Thickness(4, 0, 4, 0), Child = Button,
-        };
+        Content = new GlassBorder { Padding = new Thickness(5, 0, 5, 0), Child = Button };
 
         SourceInitialized += (_, _) =>
         {
             var hwnd = new WindowInteropHelper(this).Handle;
             Native.MakeToolWindow(hwnd);
             Native.EnableBlur(hwnd);
+            _ = new ShadowWindow(this, Theme.RadiusSurface);
         };
         SizeChanged += (_, _) => Shape();
     }
@@ -67,7 +63,7 @@ internal sealed class WeatherBox : Window
         Native.RoundCorners(hwnd,
             (int)Math.Round(ActualWidth * dpi.DpiScaleX),
             (int)Math.Round(ActualHeight * dpi.DpiScaleY),
-            (int)Math.Round(12 * dpi.DpiScaleX));
+            (int)Math.Round(Theme.RadiusSurface * dpi.DpiScaleX));
     }
 
     public void SetWeather(string icon, string temp)

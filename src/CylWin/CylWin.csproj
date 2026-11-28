@@ -9,9 +9,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>CylWin</AssemblyName>
     <RootNamespace>CylWin</RootNamespace>
-    <Version>0.10.0</Version>
+    <Version>0.11.0</Version>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <StartupObject>CylWin.Program</StartupObject>
 
     <!-- Menos memória: coletor de lixo simples, sem otimizações que guardam dados extras. -->
     <ServerGarbageCollection>false</ServerGarbageCollection>

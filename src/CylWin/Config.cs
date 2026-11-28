@@ -100,7 +100,23 @@ public static class Config
         set => Set("barWidth", value is null ? null : JsonValue.Create(value.Value));
     }
 
-    private static string? Str(string key) => Load()[key] is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s) ? s : null;
+    public static string? Str(string key) => Load()[key] is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s) ? s : null;
+
+    public static double? Num(string key) => Load()[key] is JsonValue v && v.TryGetValue(out double d) ? d : null;
+
+    public static bool? Bool(string key) => Load()[key] is JsonValue v && v.TryGetValue(out bool b) ? b : null;
+
+    /// <summary>Grava um valor simples (texto, número, sim/não; null apaga a chave).</summary>
+    public static void Put(string key, object? value) => Set(key, value switch
+    {
+        null => null,
+        string s => JsonValue.Create(s),
+        bool b => JsonValue.Create(b),
+        int i => JsonValue.Create(i),
+        double d => JsonValue.Create(d),
+        IEnumerable<string> list => new JsonArray(list.Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()),
+        _ => JsonValue.Create(value.ToString()),
+    });
 
     /// <summary>Claude Code: como começa ("new", "continue" ou "resume").</summary>
     public static string ClaudeStart
@@ -173,6 +189,12 @@ public static class Config
             : null;
         set => Set("dockPinned", value is null ? null : new JsonArray(value.Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()));
     }
+
+    /// <summary>Programas (nome do .exe sem extensão) que nunca contam como tela cheia.</summary>
+    public static List<string> FullscreenIgnore =>
+        Load()["fullscreenIgnore"] is JsonArray arr
+            ? arr.Select(x => x is JsonValue v && v.TryGetValue(out string? s) ? s : null).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!).ToList()
+            : new();
 
     /// <summary>Largura da dock esticada pelas bordas (null = do tamanho do conteúdo).</summary>
     public static double? DockWidth

@@ -61,9 +61,9 @@ public partial class TopBar
         var panel = PopupPanel(390, BuildCodePanel());
         _code = new Popup
         {
-            PlacementTarget = CodeButton, Placement = PlacementMode.Bottom, VerticalOffset = 12,
-            HorizontalOffset = -8, // alinhado à esquerda do botão (ele fica no canto da barra)
-            AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade, StaysOpen = true, Child = panel,
+            PlacementTarget = CodeButton, Placement = PlacementMode.Bottom, VerticalOffset = 12 - Theme.ShadowPad,
+            HorizontalOffset = -8 - Theme.ShadowPad, // alinhado à esquerda do botão (ele fica no canto da barra)
+            AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade, StaysOpen = true, Child = GlassBorder.WithShadow(panel),
         };
         _code.Closed += (_, _) => DisposeCode();
         _codeOutside = new OutsideClick(p => Inside(panel, p) || Inside(CodeButton, p), CloseCode);
@@ -153,7 +153,7 @@ public partial class TopBar
         searchDock.Children.Add(new Grid { Children = { hint, _codeSearch } });
         root.Children.Add(new Border
         {
-            Background = Brush("Track"), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6),
+            Background = Brush("Track"), CornerRadius = new CornerRadius(Theme.RadiusItem), Padding = new Thickness(10, 6, 10, 6),
             Margin = new Thickness(0, 10, 0, 0), Child = searchDock,
         });
 
@@ -183,7 +183,7 @@ public partial class TopBar
         _codeOpen = new Button
         {
             Style = (Style)FindResource("DialogButton"), Content = "Abrir", Height = 30, MinWidth = 90,
-            Background = new SolidColorBrush(Color.FromArgb(0x55, 0x22, 0xD3, 0xEE)), IsEnabled = false,
+            Background = (Brush)FindResource("AccentFill"), IsEnabled = false,
         };
         _codeOpen.Click += (_, _) => { if (_codeSelected is { } f) LaunchCode(f); };
         DockPanel.SetDock(_codeOpen, Dock.Right);
@@ -203,7 +203,7 @@ public partial class TopBar
                         new System.Windows.Shapes.Path
                         {
                             Data = Geometry.Parse("F0 M2,0 H14 V8 H2 Z M4,2 H5 V4 H4 Z M11,2 H12 V4 H11 Z M0,4 H2 V6 H0 Z M14,4 H16 V6 H14 Z M3,8 H4 V10 H3 Z M5,8 H6 V10 H5 Z M10,8 H11 V10 H10 Z M12,8 H13 V10 H12 Z"),
-                            Fill = new SolidColorBrush(Color.FromRgb(0xD9, 0x77, 0x57)), Width = 16, Height = 10, Stretch = Stretch.Uniform,
+                            Fill = Brush("Claude"), Width = 16, Height = 10, Stretch = Stretch.Uniform,
                             SnapsToDevicePixels = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0),
                         },
                         new TextBlock { Text = "Hub", VerticalAlignment = VerticalAlignment.Center },
@@ -305,7 +305,7 @@ public partial class TopBar
 
     private void PaintRows()
     {
-        var sel = new SolidColorBrush(Color.FromArgb(0x40, 0x22, 0xD3, 0xEE));
+        var sel = (Brush)FindResource("AccentFill");
         foreach (var (row, folder) in _codeRows)
             row.Background = _codeSelected is not null && ClaudeCode.Same(_codeSelected, folder) ? sel : row.IsMouseOver ? Brush("Hover") : Brushes.Transparent;
         if (_codeOpen is not null)
@@ -413,7 +413,7 @@ public partial class TopBar
         box.Children.Add(new TextBlock { Text = caption, Style = (Style)FindResource("RowKey"), Margin = new Thickness(0, 0, 0, 4) });
         var row = new WrapPanel();
         var buttons = new List<(Button b, string v)>();
-        var selected = new SolidColorBrush(Color.FromArgb(0x55, 0x22, 0xD3, 0xEE));
+        var selected = (Brush)FindResource("AccentFill");
         void Paint()
         {
             string cur = get();

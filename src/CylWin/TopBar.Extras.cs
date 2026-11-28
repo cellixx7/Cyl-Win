@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -108,13 +108,13 @@ public partial class TopBar
         {
             Text = day.Day.ToString(), HorizontalAlignment = HorizontalAlignment.Center,
             FontWeight = today ? FontWeights.Bold : FontWeights.Normal,
-            Foreground = today ? new SolidColorBrush(Color.FromRgb(0x0C, 0x22, 0x30)) : Brush(inMonth ? "Ink" : "InkSoft"),
+            Foreground = today ? (Brush)FindResource("AccentInk") : Brush(inMonth ? "Ink" : "InkSoft"),
             Opacity = inMonth || today ? 1 : 0.45,
         };
         var dot = new Border
         {
             Width = 4, Height = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 1, 0, 0),
-            Background = today ? new SolidColorBrush(Color.FromRgb(0x0C, 0x22, 0x30)) : EventBrush(firstEvent),
+            Background = today ? (Brush)FindResource("AccentInk") : EventBrush(firstEvent),
             Visibility = hasEvents ? Visibility.Visible : Visibility.Hidden,
         };
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -123,7 +123,7 @@ public partial class TopBar
 
         var cell = new Border
         {
-            Height = 34, Margin = new Thickness(1), CornerRadius = new CornerRadius(8), Child = stack, Cursor = Cursors.Hand,
+            Height = 34, Margin = new Thickness(1), CornerRadius = new CornerRadius(Theme.RadiusItem), Child = stack, Cursor = Cursors.Hand,
             Background = today ? Brush("Accent") : selected ? Brush("Hover") : Brushes.Transparent,
             BorderBrush = selected ? Brush("Edge") : null, BorderThickness = new Thickness(selected ? 1 : 0),
         };
@@ -551,7 +551,7 @@ public partial class TopBar
 
         card = new Border
         {
-            Child = stack, CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 6, 8, 6),
+            Child = stack, CornerRadius = new CornerRadius(Theme.RadiusItem), Padding = new Thickness(8, 6, 8, 6),
             Margin = new Thickness(-8, 2, -8, 2), Background = Brushes.Transparent, Cursor = Cursors.Hand,
         };
         card.MouseEnter += (_, _) => card.Background = Brush("Hover");

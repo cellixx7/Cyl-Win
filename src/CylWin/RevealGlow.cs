@@ -14,7 +14,7 @@ namespace CylWin;
 /// </summary>
 internal sealed class RevealGlow : Window
 {
-    private static readonly Color Cyan = Color.FromRgb(0x22, 0xD3, 0xEE);
+    private static Color Cyan => Theme.Accent; // a cor de destaque do tema
 
     private readonly Border _halo, _line, _shine;
     private readonly ScaleTransform _lineScale = new(0.05, 1), _haloScale = new(0.3, 0.6);
@@ -58,7 +58,7 @@ internal sealed class RevealGlow : Window
         _shine = new Border
         {
             Width = 90, Height = 2, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center,
-            Background = Fade(Color.FromRgb(0xE6, 0xFC, 0xFF), 255), RenderTransform = _shineMove, Opacity = 0,
+            Background = Fade(Theme.Mix(Theme.Accent, Theme.Color("Text"), 0.8), 255), RenderTransform = _shineMove, Opacity = 0,
         };
 
         Content = new Grid

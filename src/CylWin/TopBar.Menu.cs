@@ -98,13 +98,13 @@ public partial class TopBar
 
     private void MenuReboot_Click(object sender, RoutedEventArgs e)
     {
-        if (ConfirmDialog.Ask("Reiniciar o PC?", "Salve o que estiver aberto: os programas vão fechar e o computador reinicia agora.", "Reiniciar", ""))
+        if (ConfirmDialog.Ask("Reiniciar o PC?", "Salve o que estiver aberto: os programas vão fechar e o computador reinicia agora.", "Reiniciar", "Restart"))
             Shutdown("/r /t 0");
     }
 
     private void MenuShutdown_Click(object sender, RoutedEventArgs e)
     {
-        if (ConfirmDialog.Ask("Desligar o PC?", "Salve o que estiver aberto: os programas vão fechar e o computador desliga agora.", "Desligar", ""))
+        if (ConfirmDialog.Ask("Desligar o PC?", "Salve o que estiver aberto: os programas vão fechar e o computador desliga agora.", "Desligar", "Power"))
             Shutdown("/s /t 0");
     }
 

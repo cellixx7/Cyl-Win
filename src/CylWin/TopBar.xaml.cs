@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -55,6 +55,9 @@ public partial class TopBar : Window
     {
         InitializeComponent();
 
+        PcPopup.Child = null;
+        PcPopup.Child = GlassBorder.WithShadow(PcPanel); // sombra suave por baixo
+        PcPopup.VerticalOffset -= Theme.ShadowPad;
         _pc = new HoverPopup(PcPopup, PcButton, PcPanel, 300);
         _popups.Add(_pc);
         HoverOpen(PcButton, OpenPcPopup);
@@ -104,6 +107,7 @@ public partial class TopBar : Window
             SetupClaude();
             _dock = new TaskDock(this); // a dock de baixo (e esconde a barra do Windows)
             _dock.Start();
+            TaskbarHider.StartHeartbeat(); // sinal de vida: travou por 10 s, o vigia devolve a barra do Windows
             _dock.SetPinned(_pinned);
             TaskbarItem.IsChecked = Config.HideWindowsTaskbar;
             GlowHold(); // a barra começa à vista
@@ -134,6 +138,9 @@ public partial class TopBar : Window
         Native.EnableBlur(hwnd);
 
         ApplyShape();
+        // a sombra suave por baixo da barra (janela à parte, segue a barra)
+        var shadow = new ShadowWindow(this, Theme.RadiusSurface);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, shadow.Sync);
     }
 
     private void ApplyShape()
@@ -144,7 +151,7 @@ public partial class TopBar : Window
         Native.RoundCorners(hwnd,
             (int)Math.Round(Width * dpi.DpiScaleX),
             (int)Math.Round(Height * dpi.DpiScaleY),
-            (int)Math.Round(12 * dpi.DpiScaleX));
+            (int)Math.Round(Theme.RadiusSurface * dpi.DpiScaleX));
     }
 
     // ---------------- largura da barra (você estica pelas bordas) ----------------
@@ -328,7 +335,7 @@ public partial class TopBar : Window
     {
         hp.LeftAt = DateTime.MaxValue;
         // centraliza o popup embaixo do botão
-        hp.Popup.HorizontalOffset = (hp.Anchor.ActualWidth - hp.Panel.Width) / 2;
+        hp.Popup.HorizontalOffset = (hp.Anchor.ActualWidth - hp.Panel.Width) / 2 - Theme.ShadowPad;
         hp.Popup.IsOpen = true;
     }
 
@@ -462,7 +469,7 @@ public partial class TopBar : Window
         var scale = new ScaleTransform(0, 1);
         var track = new Border
         {
-            Height = 5, CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Bottom,
+            Height = 5, CornerRadius = new CornerRadius(2.5), VerticalAlignment = VerticalAlignment.Bottom,
             Background = (Brush)FindResource("Track"),
             Child = new Border
             {
@@ -590,18 +597,15 @@ public partial class TopBar : Window
 
     private Border PopupPanel(double width, UIElement content)
     {
-        var b = new Border
+        var b = new GlassBorder
         {
             Width = width,
-            CornerRadius = new CornerRadius(14),
-            Background = (Brush)FindResource("GlassStrong"),
-            BorderBrush = (Brush)FindResource("Edge"),
-            BorderThickness = new Thickness(1),
+            Elevated = true, // popup: vidro sem desfoque por trás, quase opaco
             Padding = new Thickness(16, 12, 16, 12),
             Child = content,
         };
         // o popup não herda nada da barra: fonte e cor vão explícitas
-        TextElement.SetFontFamily(b, new FontFamily("Segoe UI"));
+        TextElement.SetFontFamily(b, Theme.UiFont);
         TextElement.SetFontSize(b, 13);
         TextElement.SetForeground(b, (Brush)FindResource("Ink"));
         return b;
@@ -611,8 +615,8 @@ public partial class TopBar : Window
     {
         var popup = new Popup
         {
-            PlacementTarget = anchor, Placement = PlacementMode.Bottom, VerticalOffset = 12,
-            AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade, StaysOpen = true, Child = panel,
+            PlacementTarget = anchor, Placement = PlacementMode.Bottom, VerticalOffset = 12 - Theme.ShadowPad,
+            AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade, StaysOpen = true, Child = GlassBorder.WithShadow(panel),
         };
         var hp = new HoverPopup(popup, anchor, panel, closeMs);
         _popups.Add(hp);

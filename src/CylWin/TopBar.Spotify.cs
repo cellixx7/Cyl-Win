@@ -40,7 +40,7 @@ public partial class TopBar
         if (_spot is null)
         {
             var root = new StackPanel();
-            _spotCover = new Border { Width = 268, Height = 268, CornerRadius = new CornerRadius(10), Background = Brush("Track"), Margin = new Thickness(0, 0, 0, 12) };
+            _spotCover = new Border { Width = 268, Height = 268, CornerRadius = new CornerRadius(Theme.RadiusItem), Background = Brush("Track"), Margin = new Thickness(0, 0, 0, 12) };
             root.Children.Add(_spotCover);
 
             _spotTitle = new TextBlock { FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
