@@ -262,3 +262,54 @@ public static class Motion
         t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, Theme.Base) { EasingFunction = Theme.EaseOut });
     }
 }
+
+/// <summary>
+/// Anel de progresso (consumo do plano): trilho branco 10% e arco a partir do topo, no sentido
+/// horário. A cor do arco segue o nível: roxo (Normal), amarelo (Atenção), vermelho (Crítico).
+/// Percent NaN = sem leitura (só o trilho). O texto do meio vai em Child.
+/// </summary>
+public class Ring : Decorator
+{
+    private readonly double _size, _thickness;
+    private double _percent = double.NaN;
+    private Level _level;
+
+    public Ring(double size, double thickness = 4)
+    {
+        _size = size;
+        _thickness = thickness;
+        Width = Height = size;
+    }
+
+    public void Set(double percent, Level level)
+    {
+        _percent = percent;
+        _level = level;
+        InvalidateVisual();
+    }
+
+    /// <summary>Os limites do consumo do plano: a partir de 75% atenção, de 90% crítico.</summary>
+    public static Level ForUsage(double v) => v >= 90 ? Level.Critico : v >= 75 ? Level.Atencao : Level.Normal;
+
+    public static Brush LevelBrush(Level l) => Theme.Brush(l switch { Level.Critico => "CritText", Level.Atencao => "WarnText", _ => "Accent" });
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double r = (_size - _thickness) / 2;
+        var c = new Point(_size / 2, _size / 2);
+        dc.DrawEllipse(null, new Pen(Theme.Brush("FillEmpty"), _thickness), c, r, r);
+        if (double.IsNaN(_percent) || _percent <= 0) return;
+        var pen = new Pen(LevelBrush(_level), _thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        double p = Math.Clamp(_percent, 0, 100) / 100;
+        if (p >= 0.999) { dc.DrawEllipse(null, pen, c, r, r); return; }
+        double a = Math.Max(p, 0.01) * 2 * Math.PI;
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(new Point(c.X, c.Y - r), false, false);
+            ctx.ArcTo(new Point(c.X + r * Math.Sin(a), c.Y - r * Math.Cos(a)), new Size(r, r), 0, p > 0.5, SweepDirection.Clockwise, true, false);
+        }
+        g.Freeze();
+        dc.DrawGeometry(null, pen, g);
+    }
+}

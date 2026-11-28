@@ -17,9 +17,10 @@ namespace CylWin;
 /// </summary>
 internal sealed class HubWidget : Window
 {
-    private const double CompactWidth = 280, WideWidth = 380;
+    private const double CompactWidth = 280, WideWidth = 380, UsageCompact = 161, UsageWide = 157;
     private readonly GlassBorder _panel;
     private readonly StackPanel _body = new();
+    private readonly Decorator _usage = new();
     private readonly Action<HubProject> _open;
     private readonly Action _unpin;
     private readonly DispatcherTimer _hover = new() { Interval = TimeSpan.FromMilliseconds(300) };
@@ -60,10 +61,18 @@ internal sealed class HubWidget : Window
             SavePosition();
         };
 
+        // os projetos à esquerda; o consumo do plano ao lado (se ligado)
+        var main = new Grid();
+        main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        main.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        main.Children.Add(_body);
+        Grid.SetColumn(_usage, 1);
+        main.Children.Add(_usage);
+
         var root = new StackPanel();
         root.Children.Add(head);
-        root.Children.Add(_body);
-        _panel = new GlassBorder { Elevated = true, Padding = new Thickness(Theme.Space3, Theme.Space2, Theme.Space3, Theme.Space3), Child = root, Width = CompactWidth };
+        root.Children.Add(main);
+        _panel = new GlassBorder { Elevated = true, Padding = new Thickness(Theme.Space3, Theme.Space2, Theme.Space3, Theme.Space3), Child = root, Width = PanelWidth };
         Content = _panel;
 
         _hover.Tick += (_, _) => { _hover.Stop(); SetExpanded(true); };
@@ -82,9 +91,13 @@ internal sealed class HubWidget : Window
         Loaded += (_, _) => PlaceSaved();
 
         HubStatus.Changed += Refresh;
-        Closed += (_, _) => HubStatus.Changed -= Refresh;
+        ClaudeUsage.Changed += Refresh;
+        Closed += (_, _) => { HubStatus.Changed -= Refresh; ClaudeUsage.Changed -= Refresh; ClaudeUsage.Stop(); };
+        ClaudeUsage.Start(Dispatcher); // a cada 5 min enquanto o widget existir (e já agora)
         Refresh();
     }
+
+    private double PanelWidth => (_expanded ? WideWidth : CompactWidth) + (ClaudeUsage.Enabled ? (_expanded ? UsageWide : UsageCompact) : 0);
 
     private static UIElement Mascot() => new System.Windows.Shapes.Path
     {
@@ -97,7 +110,7 @@ internal sealed class HubWidget : Window
     {
         if (_expanded == on) return;
         _expanded = on;
-        _panel.Width = on ? WideWidth : CompactWidth;
+        _panel.Width = PanelWidth;
         Refresh();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, KeepOnScreen);
     }
@@ -105,6 +118,7 @@ internal sealed class HubWidget : Window
     /// <summary>Remonta o conteúdo (chamado quando o status.json muda e de 30 em 30 s para o "há X min").</summary>
     public void Refresh()
     {
+        _usage.Child = ClaudeUsage.Enabled ? UsageView.Column(_expanded) : null;
         _body.Children.Clear();
         var projects = HubStatus.Projects;
         if (projects.Count == 0) { _body.Children.Add(HubView.Empty()); return; }
@@ -122,13 +136,23 @@ internal sealed class HubWidget : Window
             foreach (var p in projects) _body.Children.Add(HubView.CompactRow(p, _open));
     }
 
+    /// <summary>Só para o autoteste: tira o painel da janela (para desenhar numa imagem).</summary>
+    internal FrameworkElement TakePanel(bool expanded)
+    {
+        _expanded = expanded;
+        _panel.Width = PanelWidth;
+        Refresh();
+        Content = null;
+        return _panel;
+    }
+
     /// <summary>Tela cheia ou jogo na frente: some; saiu, volta.</summary>
     public void SetFullscreen(bool fullscreen)
     {
         if (_hiddenForFullscreen == fullscreen) return;
         _hiddenForFullscreen = fullscreen;
         if (fullscreen) Hide();
-        else { Show(); Topmost = false; Topmost = true; }
+        else { Show(); Topmost = false; Topmost = true; ClaudeUsage.Poke(); }
     }
 
     // ---------------- posição ----------------
