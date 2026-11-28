@@ -8,3 +8,8 @@ publish/
 google-client.json
 google-token.bin
 publish-next/
+
+# config do usuário e segredos
+config.json
+*.ics
+.env
