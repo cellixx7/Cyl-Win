@@ -170,7 +170,7 @@ public partial class TopBar
         _codeOpen = new Button
         {
             Style = (Style)FindResource("DialogButton"), Content = "Abrir", Height = 30, MinWidth = 90,
-            Background = (Brush)FindResource("AccentFill"), IsEnabled = false,
+            Background = Theme.Brush("AccentFill"), IsEnabled = false,
         };
         _codeOpen.Click += (_, _) => { if (_codeSelected is { } f) LaunchCode(f); };
         DockPanel.SetDock(_codeOpen, Dock.Right);
@@ -292,7 +292,7 @@ public partial class TopBar
 
     private void PaintRows()
     {
-        var sel = (Brush)FindResource("AccentFill");
+        var sel = Theme.Brush("AccentFill");
         foreach (var (row, folder) in _codeRows)
             row.Background = _codeSelected is not null && ClaudeCode.Same(_codeSelected, folder) ? sel : row.IsMouseOver ? Brush("Hover") : Brushes.Transparent;
         if (_codeOpen is not null)
@@ -400,7 +400,7 @@ public partial class TopBar
         box.Children.Add(new TextBlock { Text = caption, Style = (Style)FindResource("RowKey"), Margin = new Thickness(0, 0, 0, 4) });
         var row = new WrapPanel();
         var buttons = new List<(Button b, string v)>();
-        var selected = (Brush)FindResource("AccentFill");
+        var selected = Theme.Brush("AccentFill");
         void Paint()
         {
             string cur = get();

@@ -586,7 +586,7 @@ public partial class TopBar
 
     // ---------------- peças comuns ----------------
 
-    private Brush Brush(string key) => (Brush)FindResource(key);
+    private Brush Brush(string key) => Theme.Brush(key); // o destaque vem dos pincéis vivos do Theme
 
     private TextBlock Soft(string text, double size = 12) => new()
     {

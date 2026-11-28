@@ -41,7 +41,7 @@ public partial class TopBar
             if (layer is not null)
             {
                 if (border is not null) layer.Remove(border);
-                border = new HoverBorder(anchor, (Brush)FindResource("Accent")) { Opacity = 0 };
+                border = new HoverBorder(anchor, Theme.Brush("Accent")) { Opacity = 0 };
                 layer.Add(border);
                 border.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 0.8, TimeSpan.FromMilliseconds(_hoverDelayMs)));
             }
@@ -60,7 +60,7 @@ public partial class TopBar
 
         public HoverBorder(UIElement el, Brush accent) : base(el)
         {
-            _pen = new Pen(accent, 1);
+            _pen = new Pen(accent.CloneCurrentValue(), 1); // cópia: congelar o pincel do tema travaria a troca da cor de destaque
             _pen.Freeze();
             IsHitTestVisible = false;
         }

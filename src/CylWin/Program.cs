@@ -60,6 +60,13 @@ public static class Program
             Lay((System.Windows.FrameworkElement)bar.Content);
             var dock = new TaskDock(bar);
             Lay((System.Windows.FrameworkElement)dock.Content);
+            var settings = new SettingsWindow(bar); // a tela de configurações (montada, sem mostrar)
+            var sc = (System.Windows.FrameworkElement)settings.Content;
+            sc.Measure(new System.Windows.Size(460, double.PositiveInfinity));
+            sc.Arrange(new System.Windows.Rect(sc.DesiredSize));
+            sc.UpdateLayout();
+            SavePng(sc, "cylwin-config-amostra.png");
+            string accent = AccentCheck();
             var row = new StatRow("Processador", "teste");
             row.Update(42, "42%", StatRow.ForLoad(42));
             Lay(row);
@@ -67,7 +74,7 @@ public static class Program
             Lay(new IconButton("Bell"));
             HubSample();
             string fonts = FontCheck();
-            System.IO.File.WriteAllText(log, "ok " + DateTime.Now.ToString("s") + " " + bar.FitDebug() + "\r\nfontes: " + fonts);
+            System.IO.File.WriteAllText(log, "ok " + DateTime.Now.ToString("s") + " " + bar.FitDebug() + "\r\nfontes: " + fonts + "\r\ndestaque: " + accent);
             return 0;
         }
         catch (Exception ex)
@@ -75,6 +82,30 @@ public static class Program
             System.IO.File.WriteAllText(log, ex.ToString());
             return 1;
         }
+    }
+
+    /// <summary>
+    /// Troca a cor de destaque e volta (sem gravar nada): o pincel vivo do Theme muda de cor sem ser
+    /// trocado nem congelado, e o recurso do Application (DynamicResource) também fica com a cor nova.
+    /// </summary>
+    private static string AccentCheck()
+    {
+        var before = (System.Windows.Media.SolidColorBrush)Theme.Brush("Accent");
+        var original = before.Color;
+        var target = Theme.Color("Preset.Verde");
+        var probe = new System.Windows.Controls.Border();
+        probe.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "Accent");
+        var host = new System.Windows.Window { Content = probe }; // dentro de uma janela, como no app (não abre)
+        Theme.SetAccent(target);
+        var after = (System.Windows.Media.SolidColorBrush)Theme.Brush("Accent");
+        if (!ReferenceEquals(before, after) || before.IsFrozen || after.Color != target)
+            throw new InvalidOperationException("O pincel vivo da cor de destaque não mudou.");
+        if (probe.Background is not System.Windows.Media.SolidColorBrush dyn || dyn.Color != target)
+            throw new InvalidOperationException("O DynamicResource da cor de destaque não mudou.");
+        Theme.SetAccent(original);
+        if (after.Color != original) throw new InvalidOperationException("A cor de destaque não voltou.");
+        host.Close();
+        return "ao vivo ok (pincel vivo e DynamicResource)";
     }
 
     /// <summary>Monta o monitor do Claude Code com um projeto de exemplo e grava a imagem em %TEMP%\cylwin-hub-amostra.png.</summary>
@@ -108,6 +139,20 @@ public static class Program
         enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
         using (var fs = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cylwin-hub-amostra.png"))) enc.Save(fs);
         _ = new HubWidget(_ => { }, () => { });
+    }
+
+    /// <summary>Grava um elemento já arranjado como imagem em %TEMP% (fundo escuro por baixo, 2x).</summary>
+    private static void SavePng(System.Windows.FrameworkElement e, string name)
+    {
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(e.ActualWidth * 2), (int)Math.Ceiling(e.ActualHeight * 2), 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
+        var bg = new System.Windows.Media.DrawingVisual();
+        using (var dc = bg.RenderOpen()) dc.DrawRectangle(Theme.Brush("ShadowInk"), null, new System.Windows.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+        bmp.Render(bg);
+        bmp.Render(e);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+        using var fs = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), name));
+        enc.Save(fs);
     }
 
     // separado para o vigia não carregar nada do WPF

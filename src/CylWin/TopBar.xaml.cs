@@ -63,6 +63,7 @@ public partial class TopBar : Window
         HoverOpen(PcButton, OpenPcPopup);
         HoverOpen(VolButton, () => { if (_mixer?.Popup.IsOpen != true) OpenVolumePopup(); });
         SetupSpotifyPopup();
+        SetupSettings();
         VolButton.MouseWheel += (_, e) => NudgeVolume(e.Delta > 0 ? 2 : -2);
 
         _mouseTimer.Tick += (_, _) => CheckMouse();

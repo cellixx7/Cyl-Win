@@ -71,6 +71,7 @@ internal sealed class TaskDock : Window
     public TaskDock(TopBar bar)
     {
         _bar = bar;
+        Theme.AccentChanged += () => { _glow?.Close(); _glow = null; }; // o brilho guarda a cor: refaz com a nova
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
@@ -577,6 +578,21 @@ internal sealed class TaskDock : Window
     {
         Config.DockWidth = null;
         FitWidth();
+    }
+
+    /// <summary>Largura escolhida na tela de configurações (null = do tamanho do conteúdo). Grava e aplica na hora.</summary>
+    public void ApplyWidth(double? width, bool save = true)
+    {
+        if (save) Config.DockWidth = width;
+        _shell.Measure(new Size(double.PositiveInfinity, DockHeight));
+        SetWidth(Math.Max(Math.Ceiling(_shell.DesiredSize.Width) + 2, width ?? 0));
+    }
+
+    /// <summary>Para a tela de configurações: a menor largura (a do conteúdo) e a maior possível.</summary>
+    public (double min, double max) WidthRange()
+    {
+        _shell.Measure(new Size(double.PositiveInfinity, DockHeight));
+        return (Math.Ceiling(_shell.DesiredSize.Width) + 2, ScreenW - 16);
     }
 
     // ---------------- Win32 ----------------

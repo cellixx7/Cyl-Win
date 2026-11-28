@@ -5,7 +5,8 @@ namespace CylWin;
 
 /// <summary>
 /// Barra estreita: as três ilhas dividem a largura. "Sistema", a setinha de mais ícones e a
-/// hora ficam sempre. O resto sai por etapas quando não cabe: a palavra do clima ("Nublado") →
+/// hora ficam sempre. O resto sai por etapas quando não cabe: a engrenagem das configurações
+/// (também fica no menu do botão direito) → a palavra do clima ("Nublado") →
 /// ícones fixados da bandeja → o progresso da música → o "62%" do volume → Claude e Claude Code
 /// → a música e o artista encolhem → anterior/próxima → a data → notificações → volume → o clima
 /// → no limite o Spotify fica só com a capa e o tocar/pausar.
@@ -24,8 +25,8 @@ public partial class TopBar
             bool player = Player.Visibility == Visibility.Visible;
 
             // começa com tudo no lugar
-            foreach (var el in new FrameworkElement[] { PrevButton, NextButton, TrayPinnedPanel, ClaudeButton, CodeButton, BellButton, VolButton, VolText, DateText, Progress, WeatherDesc })
-                el.Visibility = Visibility.Visible;
+            foreach (var el in new FrameworkElement?[] { _settingsButton, PrevButton, NextButton, TrayPinnedPanel, ClaudeButton, CodeButton, BellButton, VolButton, VolText, DateText, Progress, WeatherDesc })
+                if (el is not null) el.Visibility = Visibility.Visible;
             SongTexts.Visibility = Visibility.Visible;
             SongText.MaxWidth = ArtistText.MaxWidth = TextMax;
             bool weather = _weather?.HasData == true;
@@ -51,6 +52,7 @@ public partial class TopBar
 
             var steps = new List<Action>
             {
+                () => { if (_settingsButton is not null) _settingsButton.Visibility = Visibility.Collapsed; }, // a engrenagem: também está no menu do botão direito
                 () => WeatherDesc.Visibility = Visibility.Collapsed,
                 () => TrayPinnedPanel.Visibility = Visibility.Collapsed,
             };

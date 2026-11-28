@@ -39,17 +39,55 @@ internal static class Theme
     public static void Load(ResourceDictionary res)
     {
         Acrylic = Config.Str("glassMode") == "acrylic";
-        if (Config.Str("accent") is { } hex && TryColor(hex, out var a))
-        {
-            Set(res, "Accent", a);
-            Set(res, "AccentSoft", Mix(a, Color("Text"), 0.4));
-            Set(res, "AccentTint", WithA(a, 0x21 / 255.0));
-            Set(res, "AccentFill", WithA(a, 0x21 / 255.0));
-            Set(res, "AccentLine", WithA(a, 0x73 / 255.0));
-        }
+        // tudo o que entra nos dicionários do Application fica congelado (o WPF sela os valores),
+        // então os pincéis de destaque que o código usa moram aqui fora, vivos (ver SetAccent)
+        foreach (var key in AccentKeys)
+            if (res[key] is SolidColorBrush b) Live[key] = new SolidColorBrush(b.Color);
+        if (Config.Str("accent") is { } hex && TryColor(hex, out var a)) ApplyAccent(res, a);
     }
 
-    public static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+    private static readonly string[] AccentKeys = { "Accent", "AccentSoft", "AccentTint", "AccentFill", "AccentLine" };
+
+    /// <summary>Os pincéis de destaque não congelados que Theme.Brush entrega (só na thread da interface).</summary>
+    private static readonly Dictionary<string, SolidColorBrush> Live = new();
+
+    /// <summary>A cor de destaque mudou (tela de configurações): quem guarda cor calculada refaz.</summary>
+    public static event Action? AccentChanged;
+
+    /// <summary>
+    /// Troca a cor de destaque na hora, em todas as janelas (null = volta ao roxo do Tokens.xaml).
+    /// Dois caminhos: os pincéis vivos de Theme.Brush mudam de cor (o código que já os usa vê na
+    /// hora), e o recurso do Application é trocado por um novo (os DynamicResource dos XAML pegam).
+    /// </summary>
+    public static void SetAccent(Color? accent)
+    {
+        var res = Application.Current.Resources;
+        if (accent is { } a) ApplyAccent(res, a);
+        else
+        {
+            Set(res, "Accent", Color("Accent"));
+            Set(res, "AccentSoft", Color("AccentSoft"));
+            Set(res, "AccentTint", Color("AccentTint"));
+            Set(res, "AccentFill", Color("AccentTint"));
+            Set(res, "AccentLine", Color("AccentLine"));
+        }
+        AccentChanged?.Invoke();
+    }
+
+    private static void ApplyAccent(ResourceDictionary res, Color a)
+    {
+        a.A = 255;
+        Set(res, "Accent", a);
+        Set(res, "AccentSoft", Mix(a, Color("Text"), 0.4));
+        Set(res, "AccentTint", WithA(a, 0x21 / 255.0));
+        Set(res, "AccentFill", WithA(a, 0x21 / 255.0));
+        Set(res, "AccentLine", WithA(a, 0x73 / 255.0));
+    }
+
+    /// <summary>"#RRGGBB" de uma cor (para gravar no config.json).</summary>
+    public static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+
+    public static Brush Brush(string key) => Live.TryGetValue(key, out var live) ? live : (Brush)Application.Current.Resources[key];
     public static Color Color(string key) => (Color)Application.Current.Resources["C." + key];
     /// <summary>Um token de cor como "#RRGGBB" (para páginas HTML).</summary>
     public static string Css(string key) { var c = Color(key); return $"#{c.R:X2}{c.G:X2}{c.B:X2}"; }
@@ -59,8 +97,8 @@ internal static class Theme
 
     private static void Set(ResourceDictionary res, string key, Color c)
     {
-        if (res[key] is SolidColorBrush b && !b.IsFrozen) b.Color = c;
-        else res[key] = new SolidColorBrush(c);
+        res[key] = new SolidColorBrush(c);
+        if (Live.TryGetValue(key, out var live)) live.Color = c;
     }
 
     // ---------------- ajudantes de cor ----------------

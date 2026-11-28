@@ -56,6 +56,9 @@
         </MenuItem>
         <Separator/>
         <!-- Cyl Win -->
+        <MenuItem Header="Configurações do Cyl Win" Click="CylSettings_Click">
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Engrenagem}" Size="16"/></MenuItem.Icon>
+        </MenuItem>
         <MenuItem Header="Fixar a barra (não esconder)" x:Name="PinItem" IsCheckable="True" Click="Pin_Click">
           <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Pin}" Size="16"/></MenuItem.Icon>
         </MenuItem>
@@ -91,10 +94,10 @@
     <!-- ===== ilha 1: Sistema + Claude + Claude Code ===== -->
     <local:Island x:Name="IslandSys" Grid.Column="0">
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <Button x:Name="PcButton" Style="{StaticResource BarButton}" Background="{StaticResource AccentTint}" BorderBrush="{StaticResource AccentLine}" Padding="9,0,11,0" Height="30"
+        <Button x:Name="PcButton" Style="{StaticResource BarButton}" Background="{DynamicResource AccentTint}" BorderBrush="{DynamicResource AccentLine}" Padding="9,0,11,0" Height="30"
                 ToolTip="Clique para abrir o Gerenciador de Tarefas" Click="PcButton_Click">
           <StackPanel Orientation="Horizontal">
-            <local:LineIcon Data="{StaticResource I.Chip}" Size="15" Foreground="{StaticResource Accent}" Margin="0,0,7,0"/>
+            <local:LineIcon Data="{StaticResource I.Chip}" Size="15" Foreground="{DynamicResource Accent}" Margin="0,0,7,0"/>
             <TextBlock Text="Sistema" FontWeight="SemiBold" Foreground="{StaticResource Text}" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
@@ -111,7 +114,7 @@
                   Data="F0 M2,0 H14 V8 H2 Z M4,2 H5 V4 H4 Z M11,2 H12 V4 H11 Z M0,4 H2 V6 H0 Z M14,4 H16 V6 H14 Z M3,8 H4 V10 H3 Z M5,8 H6 V10 H5 Z M10,8 H11 V10 H10 Z M12,8 H13 V10 H12 Z"/>
             <!-- monitor: ponto de estado (roxo pulsando = trabalhando) e quantos projetos rodam -->
             <StackPanel x:Name="CodeIndicator" Orientation="Horizontal" Margin="6,0,0,0" Visibility="Collapsed" VerticalAlignment="Center">
-              <Ellipse x:Name="CodeDot" Width="7" Height="7" Fill="{StaticResource Accent}" VerticalAlignment="Center"/>
+              <Ellipse x:Name="CodeDot" Width="7" Height="7" Fill="{DynamicResource Accent}" VerticalAlignment="Center"/>
               <TextBlock x:Name="CodeCount" FontFamily="{StaticResource Font.Mono}" FontSize="12" FontWeight="SemiBold"
                          Foreground="{StaticResource Text}" Margin="5,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
             </StackPanel>
@@ -163,7 +166,7 @@
                      MinWidth="32" TextAlignment="Right" VerticalAlignment="Center"/>
           <Grid x:Name="Seek" Grid.Column="1" Height="18" MinWidth="70" Margin="8,0,8,0" Background="Transparent" Cursor="Hand">
             <Border Height="4" CornerRadius="2" Background="{StaticResource FillEmpty}" VerticalAlignment="Center"/>
-            <Border Height="4" CornerRadius="2" Background="{StaticResource Accent}" VerticalAlignment="Center" RenderTransformOrigin="0,0.5">
+            <Border Height="4" CornerRadius="2" Background="{DynamicResource Accent}" VerticalAlignment="Center" RenderTransformOrigin="0,0.5">
               <Border.RenderTransform><ScaleTransform x:Name="SeekFill" ScaleX="0"/></Border.RenderTransform>
             </Border>
           </Grid>

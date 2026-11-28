@@ -20,6 +20,13 @@
   <Color x:Key="C.AccentSoft">#FFC9B8FC</Color>
   <Color x:Key="C.AccentTint">#21A78BFA</Color>       <!-- roxo 13% -->
   <Color x:Key="C.AccentLine">#73A78BFA</Color>       <!-- roxo 45%: borda do botão Sistema -->
+  <!-- cores de destaque prontas da tela de configurações (claras o bastante para o AccentInk por cima) -->
+  <Color x:Key="C.Preset.Roxo">#FFA78BFA</Color>
+  <Color x:Key="C.Preset.Indigo">#FF818CF8</Color>
+  <Color x:Key="C.Preset.Azul">#FF60A5FA</Color>
+  <Color x:Key="C.Preset.Verde">#FF34D399</Color>
+  <Color x:Key="C.Preset.Rosa">#FFF472B6</Color>
+  <Color x:Key="C.Preset.Ambar">#FFFBBF24</Color>
   <Color x:Key="C.AccentInk">#FF120F1C</Color>        <!-- texto sobre o roxo -->
   <Color x:Key="C.Claude">#FFE08A6A</Color>
   <Color x:Key="C.Fill">#12FFFFFF</Color>             <!-- fundo 7% (contadores, trilhos) -->
