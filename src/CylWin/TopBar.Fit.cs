@@ -57,7 +57,7 @@ public partial class TopBar
             if (player) steps.Add(() => ShrinkSongText(Over()));
             steps.Add(() => VolText.Visibility = Visibility.Collapsed);
             if (player) steps.Add(() => Progress.Visibility = Visibility.Collapsed);
-            steps.Add(() => { if (!CodeOpen) ClaudeButton.Visibility = CodeButton.Visibility = Visibility.Collapsed; });
+            steps.Add(() => { if (!CodeOpen && _hubPop?.Popup.IsOpen != true) ClaudeButton.Visibility = CodeButton.Visibility = Visibility.Collapsed; });
             if (player) steps.Add(() => PrevButton.Visibility = NextButton.Visibility = Visibility.Collapsed);
             steps.Add(() => DateText.Visibility = Visibility.Collapsed);
             steps.Add(() => BellButton.Visibility = Visibility.Collapsed);

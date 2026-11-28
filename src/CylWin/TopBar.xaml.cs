@@ -107,6 +107,7 @@ public partial class TopBar : Window
             if (Config.WeatherEnabled) SetupWeather();
             SetupMenu();
             SetupClaude();
+            SetupHubMonitor();
             _dock = new TaskDock(this); // a dock de baixo (e esconde a barra do Windows)
             _dock.Start();
             TaskbarHider.StartHeartbeat(); // sinal de vida: travou por 10 s, o vigia devolve a barra do Windows
@@ -387,6 +388,7 @@ public partial class TopBar : Window
         TaskbarHider.Check(); // a barra do Windows voltou sozinha? esconde de novo
         if (_ticks % 60 == 30) _ = RefreshWeatherAsync(); // ela mesma só busca de 15 em 15 min
         UpdateEventHighlight();
+        HubTick();
 
         // acerta o próximo tique para logo depois da virada do segundo (os segundos não "pulam")
         _clockTimer.Interval = TimeSpan.FromMilliseconds(1000 - DateTime.Now.Millisecond + 15);

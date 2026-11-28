@@ -38,12 +38,6 @@ public partial class TopBar
 
     private void ClaudeButton_Click(object sender, RoutedEventArgs e) => ClaudeCode.FocusOrOpenApp();
 
-    private void CodeButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (CodeOpen) CloseCode();
-        else OpenCode();
-    }
-
     // ---------------- abrir / fechar ----------------
 
     private void OpenCode()

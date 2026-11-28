@@ -45,6 +45,7 @@ public static class Program
             Lay(row);
             foreach (var key in app.Resources.MergedDictionaries.SelectMany(d => d.Keys.Cast<object>()).ToList()) _ = app.Resources[key];
             Lay(new IconButton("Bell"));
+            HubSample();
             System.IO.File.WriteAllText(log, "ok " + DateTime.Now.ToString("s") + " " + bar.FitDebug());
             return 0;
         }
@@ -53,6 +54,39 @@ public static class Program
             System.IO.File.WriteAllText(log, ex.ToString());
             return 1;
         }
+    }
+
+    /// <summary>Monta o monitor do Claude Code com um projeto de exemplo e grava a imagem em %TEMP%\cylwin-hub-amostra.png.</summary>
+    private static void HubSample()
+    {
+        var now = DateTime.Now;
+        var todos = new List<(string, string)> { ("Ler o código", "completed"), ("Criar o status.json", "completed"), ("Montar o painel", "in_progress"), ("Testar", "pending") };
+        var p = new HubProject("x", "Cyl-Win", @"D:\Projetos\Cyl-Win", new List<HubAgent>
+        {
+            new("orquestrador", true, "Working", "mcp__cylhub__aguardar", now.AddMinutes(-12), null, "opus", 84_200, 56_000, 200_000, new()),
+            new("tela-login", false, "Working", "Edit TopBar.xaml", now.AddMinutes(-3), "Refazer a tela de login", "sonnet", 41_000, 30_000, 200_000, todos),
+            new("testes", false, "NeedsYou", "pediu permissão", now.AddMinutes(-1), "Rodar os testes", "haiku", 9_800, 9_000, 200_000, new()),
+            new("docs", false, "Done", "terminou a resposta", now.AddMinutes(-20), "Atualizar o README", "haiku", 5_100, 5_000, 200_000, new()),
+        });
+        var list = new System.Windows.Controls.StackPanel();
+        list.Children.Add(HubView.Card(p, _ => { }));
+        list.Children.Add(HubView.CompactRow(p, _ => { }));
+        var panel = new GlassBorder { Elevated = true, Width = 380, Padding = new System.Windows.Thickness(Theme.Space4), Child = list };
+        System.Windows.Documents.TextElement.SetFontFamily(panel, Theme.UiFont);
+        System.Windows.Documents.TextElement.SetFontSize(panel, Theme.TextBody);
+        System.Windows.Documents.TextElement.SetForeground(panel, Theme.Brush("Text"));
+        panel.Measure(new System.Windows.Size(380, double.PositiveInfinity));
+        panel.Arrange(new System.Windows.Rect(panel.DesiredSize));
+        panel.UpdateLayout();
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(panel.ActualWidth * 2), (int)Math.Ceiling(panel.ActualHeight * 2), 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
+        var bg = new System.Windows.Media.DrawingVisual();
+        using (var dc = bg.RenderOpen()) dc.DrawRectangle(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2A, 0x2A, 0x33)), null, new System.Windows.Rect(0, 0, panel.ActualWidth, panel.ActualHeight));
+        bmp.Render(bg);
+        bmp.Render(panel);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+        using (var fs = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cylwin-hub-amostra.png"))) enc.Save(fs);
+        _ = new HubWidget(_ => { }, () => { });
     }
 
     // separado para o vigia não carregar nada do WPF

@@ -59,6 +59,9 @@
         <MenuItem Header="Fixar a barra (não esconder)" x:Name="PinItem" IsCheckable="True" Click="Pin_Click">
           <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Pin}" Size="16"/></MenuItem.Icon>
         </MenuItem>
+        <MenuItem Header="Fixar o monitor do Claude Code na tela" x:Name="HubPinItem" IsCheckable="True" Click="HubPin_Click">
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Terminal}" Size="16"/></MenuItem.Icon>
+        </MenuItem>
         <MenuItem Header="Voltar a barra à largura padrão" Click="ResetWidth_Click">
           <MenuItem.Icon><local:LineIcon Data="{StaticResource I.MoveH}" Size="16"/></MenuItem.Icon>
         </MenuItem>
@@ -100,11 +103,19 @@
           <local:LineIcon x:Name="ClaudeGlyph" Data="{StaticResource I.ClaudeStar}" Size="16" Stroke="2.8" Foreground="{StaticResource Claude}"/>
         </Button>
         <Button x:Name="CodeButton" Style="{StaticResource BarButton}" Padding="7,0"
-                Click="CodeButton_Click" ToolTip="Claude Code: seus projetos">
-          <!-- o bonequinho em pixel do Claude Code: grade de 16 x 10, olhos vazados -->
-          <Path Width="19" Height="12" Stretch="Uniform" Fill="{StaticResource Claude}" SnapsToDevicePixels="True"
-                VerticalAlignment="Center"
-                Data="F0 M2,0 H14 V8 H2 Z M4,2 H5 V4 H4 Z M11,2 H12 V4 H11 Z M0,4 H2 V6 H0 Z M14,4 H16 V6 H14 Z M3,8 H4 V10 H3 Z M5,8 H6 V10 H5 Z M10,8 H11 V10 H10 Z M12,8 H13 V10 H12 Z"/>
+                Click="CodeButton_Click" ToolTip="Claude Code: monitor do Cyl Code Hub">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <!-- o bonequinho em pixel do Claude Code: grade de 16 x 10, olhos vazados -->
+            <Path Width="19" Height="12" Stretch="Uniform" Fill="{StaticResource Claude}" SnapsToDevicePixels="True"
+                  VerticalAlignment="Center"
+                  Data="F0 M2,0 H14 V8 H2 Z M4,2 H5 V4 H4 Z M11,2 H12 V4 H11 Z M0,4 H2 V6 H0 Z M14,4 H16 V6 H14 Z M3,8 H4 V10 H3 Z M5,8 H6 V10 H5 Z M10,8 H11 V10 H10 Z M12,8 H13 V10 H12 Z"/>
+            <!-- monitor: ponto de estado (roxo pulsando = trabalhando) e quantos projetos rodam -->
+            <StackPanel x:Name="CodeIndicator" Orientation="Horizontal" Margin="6,0,0,0" Visibility="Collapsed" VerticalAlignment="Center">
+              <Ellipse x:Name="CodeDot" Width="7" Height="7" Fill="{StaticResource Accent}" VerticalAlignment="Center"/>
+              <TextBlock x:Name="CodeCount" FontFamily="{StaticResource Font.Mono}" FontSize="12" FontWeight="SemiBold"
+                         Foreground="{StaticResource Text}" Margin="5,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+            </StackPanel>
+          </StackPanel>
         </Button>
       </StackPanel>
     </local:Island>
