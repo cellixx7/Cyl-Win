@@ -261,6 +261,15 @@ public static class Config
         set => Set("trayPinned", new JsonArray(value.Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()));
     }
 
+    /// <summary>Itens marcados na Limpeza (os ids de Cleanup.Items). Null = ainda não escolheu: vale o padrão.</summary>
+    public static List<string>? CleanupSelected
+    {
+        get => Load()["limpezaItens"] is JsonArray arr
+            ? arr.Select(x => x is JsonValue v && v.TryGetValue(out string? s) ? s : null).Where(s => !string.IsNullOrEmpty(s)).Select(s => s!).ToList()
+            : null;
+        set => Set("limpezaItens", value is null ? null : new JsonArray(value.Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()));
+    }
+
     /// <summary>Agendas da conta Google que você desmarcou no calendário do Cyl Win.</summary>
     public static HashSet<string> GoogleHiddenCalendars
     {

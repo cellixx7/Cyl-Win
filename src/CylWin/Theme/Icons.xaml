@@ -59,6 +59,8 @@
   <StreamGeometry x:Key="I.Calendar">M8 2 V6 M16 2 V6 M5 4 H19 A2 2 0 0 1 21 6 V20 A2 2 0 0 1 19 22 H5 A2 2 0 0 1 3 20 V6 A2 2 0 0 1 5 4 Z M3 10 H21</StreamGeometry>
   <StreamGeometry x:Key="I.Folder">M20 20 A2 2 0 0 0 22 18 V8 A2 2 0 0 0 20 6 H12.1 A2 2 0 0 1 10.41 5.1 L9.6 3.9 A2 2 0 0 0 7.93 3 H4 A2 2 0 0 0 2 5 V18 A2 2 0 0 0 4 20 Z</StreamGeometry>
   <StreamGeometry x:Key="I.External">M15 3 H21 V9 M10 14 L21 3 M18 13 V19 A2 2 0 0 1 16 21 H5 A2 2 0 0 1 3 19 V8 A2 2 0 0 1 5 6 H11</StreamGeometry>
+  <!-- faíscas (Lucide "sparkles"): a Limpeza -->
+  <StreamGeometry x:Key="I.Sparkles">M9.937 15.5 A2 2 0 0 0 8.5 14.063 L2.365 12.481 A0.5 0.5 0 0 1 2.365 11.519 L8.5 9.936 A2 2 0 0 0 9.937 8.5 L11.519 2.365 A0.5 0.5 0 0 1 12.482 2.365 L14.063 8.5 A2 2 0 0 0 15.5 9.937 L21.635 11.518 A0.5 0.5 0 0 1 21.635 12.482 L15.5 14.063 A2 2 0 0 0 14.063 15.5 L12.481 21.635 A0.5 0.5 0 0 1 11.518 21.635 Z M20 3 V7 M22 5 H18 M4 17 V19 M5 18 H3</StreamGeometry>
   <StreamGeometry x:Key="I.Trash">M3 6 H21 M19 6 V20 A2 2 0 0 1 17 22 H7 A2 2 0 0 1 5 20 V6 M8 6 V4 A2 2 0 0 1 10 2 H14 A2 2 0 0 1 16 4 V6</StreamGeometry>
   <StreamGeometry x:Key="I.Info">M2 12 A10 10 0 1 0 22 12 A10 10 0 1 0 2 12 M12 16 V12 M12 8 H12.01</StreamGeometry>
   <StreamGeometry x:Key="I.Alert">M10.29 3.86 L1.82 18 A2 2 0 0 0 3.53 21 H20.47 A2 2 0 0 0 22.18 18 L13.71 3.86 A2 2 0 0 0 10.29 3.86 Z M12 9 V13 M12 17 H12.01</StreamGeometry>

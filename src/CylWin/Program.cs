@@ -15,6 +15,10 @@ public static class Program
         if (args.Length >= 2 && args[0] == TaskbarHider.WatchArg && int.TryParse(args[1], out int pid))
             return TaskbarHider.RunWatch(pid);
         if (args.Length >= 1 && args[0] == "--autoteste") return SelfTest();
+        // a limpeza com administrador (Tarefa Agendada ou runas): sem WPF, sem janela
+        if (args.Length >= 2 && args[0] == Cleanup.ElevatedArg) return Cleanup.RunElevated(args[1]);
+        // só mede o que a limpeza apagaria (não apaga nada)
+        if (args.Length >= 2 && args[0] == Cleanup.SimulateArg) return Cleanup.Simulate(args[1]);
         RunApp();
         return 0;
     }
@@ -73,8 +77,9 @@ public static class Program
             foreach (var key in app.Resources.MergedDictionaries.SelectMany(d => d.Keys.Cast<object>()).ToList()) _ = app.Resources[key];
             Lay(new IconButton("Bell"));
             HubSample();
+            string cleanup = CleanupCheck(bar);
             string fonts = FontCheck();
-            System.IO.File.WriteAllText(log, "ok " + DateTime.Now.ToString("s") + " " + bar.FitDebug() + "\r\nfontes: " + fonts + "\r\ndestaque: " + accent);
+            System.IO.File.WriteAllText(log, "ok " + DateTime.Now.ToString("s") + " " + bar.FitDebug() + "\r\nfontes: " + fonts + "\r\ndestaque: " + accent + "\r\nlimpeza: " + cleanup);
             return 0;
         }
         catch (Exception ex)
@@ -106,6 +111,38 @@ public static class Program
         if (after.Color != original) throw new InvalidOperationException("A cor de destaque não voltou.");
         host.Close();
         return "ao vivo ok (pincel vivo e DynamicResource)";
+    }
+
+    /// <summary>
+    /// Limpeza, sem apagar nada: o pedido para o processo elevado só deixa passar itens da lista
+    /// com administrador (nada de caminho, nome inventado ou item do usuário); as pastas perigosas
+    /// são recusadas; e o painel é montado com números de exemplo (cylwin-limpeza-amostra.png).
+    /// </summary>
+    private static string CleanupCheck(TopBar bar)
+    {
+        string id = new string('a', 32);
+        string evil = "{\"versao\":1,\"id\":\"" + id + "\",\"itens\":[\"temp-windows\",\"C:\\\\Users\",\"..\\\\..\",\"brave\",\"prefetch\",\"temp-windows\",42]}";
+        var parsed = Cleanup.ParseRequest(evil) ?? throw new InvalidOperationException("Limpeza: o pedido de teste não foi lido.");
+        if (string.Join(",", parsed.items.Select(i => i.Id)) != "temp-windows,prefetch")
+            throw new InvalidOperationException("Limpeza: o pedido aceitou algo fora da lista: " + string.Join(",", parsed.items.Select(i => i.Id)));
+        if (Cleanup.ParseRequest("{\"versao\":1,\"id\":\"../x\",\"itens\":[\"prefetch\"]}") is not null)
+            throw new InvalidOperationException("Limpeza: aceitou um id de pedido inválido.");
+        foreach (var bad in new[] { @"C:\", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) })
+            if (Cleanup.SafeRoot(bad)) throw new InvalidOperationException("Limpeza: aceitaria limpar " + bad);
+        if (Cleanup.RunElevated(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pedido.json")) != 2)
+            throw new InvalidOperationException("Limpeza: o modo elevado aceitou um pedido fora do lugar fixo.");
+        if (Cleanup.Items.Select(i => i.Id).Distinct().Count() != Cleanup.Items.Count) throw new InvalidOperationException("Limpeza: id repetido.");
+
+        var host = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        host.Children.Add(new System.Windows.Controls.Border { Child = bar.CleanSample(false), VerticalAlignment = System.Windows.VerticalAlignment.Top });
+
+        host.Children.Add(new System.Windows.Controls.Border { Child = bar.CleanSample(true), VerticalAlignment = System.Windows.VerticalAlignment.Top, Margin = new System.Windows.Thickness(Theme.Space4, 0, 0, 0) });
+        host.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+        host.Arrange(new System.Windows.Rect(host.DesiredSize));
+        host.UpdateLayout();
+        SavePng(host, "cylwin-limpeza-amostra.png");
+        return $"{Cleanup.Items.Count} itens, pedido elevado só aceita a lista ok, pastas perigosas recusadas ok";
     }
 
     /// <summary>Monta o monitor do Claude Code com um projeto de exemplo e grava a imagem em %TEMP%\cylwin-hub-amostra.png.</summary>
