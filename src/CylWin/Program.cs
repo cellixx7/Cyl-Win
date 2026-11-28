@@ -24,6 +24,26 @@ public static class Program
     /// barra do Windows) para pegar erro de XAML/estilo antes de trocar a versão que está rodando.
     /// Resultado em %TEMP%\cylwin-autoteste.txt; código 0 = ok.
     /// </summary>
+    /// <summary>Confere que Font.Ui e Font.Mono carregam os arquivos embutidos (e não o fallback do Windows).</summary>
+    private static string FontCheck()
+    {
+        var parts = new List<string>();
+        var checks = new (System.Windows.Media.FontFamily Family, System.Windows.FontWeight[] Weights)[]
+        {
+            (Theme.UiFont, new[] { System.Windows.FontWeights.Normal, System.Windows.FontWeights.SemiBold, System.Windows.FontWeights.Bold }),
+            (Theme.MonoFont, new[] { System.Windows.FontWeights.Normal, System.Windows.FontWeights.SemiBold }),
+        };
+        foreach (var (family, weights) in checks)
+            foreach (var w in weights)
+            {
+                var tf = new System.Windows.Media.Typeface(family, System.Windows.FontStyles.Normal, w, System.Windows.FontStretches.Normal);
+                if (!tf.TryGetGlyphTypeface(out var g) || !g.FontUri.OriginalString.Contains("Theme/Fonts/", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"Fonte embutida não carregou: {family.Source} peso {w}");
+                parts.Add($"{w}={System.IO.Path.GetFileName(g.FontUri.OriginalString)}");
+            }
+        return string.Join(" ", parts);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int SelfTest()
     {
@@ -46,7 +66,8 @@ public static class Program
             foreach (var key in app.Resources.MergedDictionaries.SelectMany(d => d.Keys.Cast<object>()).ToList()) _ = app.Resources[key];
             Lay(new IconButton("Bell"));
             HubSample();
-            System.IO.File.WriteAllText(log, "ok " + DateTime.Now.ToString("s") + " " + bar.FitDebug());
+            string fonts = FontCheck();
+            System.IO.File.WriteAllText(log, "ok " + DateTime.Now.ToString("s") + " " + bar.FitDebug() + "\r\nfontes: " + fonts);
             return 0;
         }
         catch (Exception ex)
