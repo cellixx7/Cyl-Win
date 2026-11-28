@@ -50,7 +50,8 @@ internal sealed class TaskDock : Window
     private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private WinEventProc? _hookProc;
     private readonly List<IntPtr> _hooks = new();
-    private uint _taskbarCreated;
+    private DesktopCorner? _corner; // o cantinho "Mostrar a área de trabalho"
+    private bool _fullscreen;
 
     public bool Shown => _shown;
 
@@ -123,18 +124,11 @@ internal sealed class TaskDock : Window
             Native.MakeToolWindow(hwnd);
             Native.EnableBlur(hwnd);
             _ = new ShadowWindow(this, Theme.RadiusSurface); // sombra suave, segue a dock
-            // o Explorer reiniciou: a barra do Windows volta sozinha; esconde de novo
-            _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
-            HwndSource.FromHwnd(hwnd)?.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
-            {
-                if (_taskbarCreated != 0 && msg == _taskbarCreated)
-                    Dispatcher.BeginInvoke(DispatcherPriority.Background, () => TaskbarHider.EnsureHidden());
-                return IntPtr.Zero;
-            });
+            // (Explorer reiniciado / resolução mudou: quem esconde a barra de novo é o TaskbarHider)
         };
         SizeChanged += (_, _) => Shape();
         SetupResize();
-        Closed += (_, _) => { foreach (var h in _hooks) UnhookWinEvent(h); _hooks.Clear(); ClosePreview(); };
+        Closed += (_, _) => { foreach (var h in _hooks) UnhookWinEvent(h); _hooks.Clear(); ClosePreview(); _corner?.Close(); };
     }
 
     // ---------------- começo ----------------
@@ -149,6 +143,24 @@ internal sealed class TaskDock : Window
         Refresh();
         HookEvents();
         TaskbarHider.Hide();
+        ApplyDesktopCorner(Config.ShowDesktopCorner, save: false);
+    }
+
+    /// <summary>Liga ou desliga o cantinho "Mostrar a área de trabalho" (canto de baixo à direita).</summary>
+    public void ApplyDesktopCorner(bool show, bool save = true)
+    {
+        if (save) Config.Put("showDesktopCorner", show);
+        if (show && _corner is null)
+        {
+            _corner = new DesktopCorner();
+            _corner.Start();
+            if (_fullscreen) _corner.SetFullscreen(true);
+        }
+        else if (!show && _corner is not null)
+        {
+            _corner.Close();
+            _corner = null;
+        }
     }
 
     private double ScreenW => SystemParameters.PrimaryScreenWidth;
@@ -426,6 +438,8 @@ internal sealed class TaskDock : Window
     /// </summary>
     public void CheckMouse(double x, double y, bool fullscreen, bool topNear, bool pinned)
     {
+        _fullscreen = fullscreen;
+        _corner?.SetFullscreen(fullscreen);
         if (fullscreen)
         {
             if (_revealStart is not null) { _revealStart = null; _glow?.FadeOut(); }

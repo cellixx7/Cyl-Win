@@ -37,6 +37,8 @@
   <Color x:Key="C.TooltipBg">#FFF2F1F5</Color>
   <Color x:Key="C.TooltipText">#FF120F1C</Color>
   <Color x:Key="C.Shadow">#FF000000</Color>
+  <Color x:Key="C.HitClear">#01FFFFFF</Color>         <!-- quase 0%: só para a área receber o clique (cantinho da área de trabalho) -->
+  <Color x:Key="C.CornerIdle">#0DFFFFFF</Color>       <!-- 5%: o cantinho parado, quase invisível -->
   <!-- status -->
   <Color x:Key="C.OkText">#FFB9F6CA</Color>
   <Color x:Key="C.OkBg">#2934D399</Color>
@@ -63,6 +65,8 @@
   <SolidColorBrush x:Key="TooltipBg" Color="{StaticResource C.TooltipBg}"/>
   <SolidColorBrush x:Key="TooltipText" Color="{StaticResource C.TooltipText}"/>
   <SolidColorBrush x:Key="ShadowInk" Color="{StaticResource C.Shadow}"/>
+  <SolidColorBrush x:Key="HitClear" Color="{StaticResource C.HitClear}"/>
+  <SolidColorBrush x:Key="CornerIdle" Color="{StaticResource C.CornerIdle}"/>
   <SolidColorBrush x:Key="OkText" Color="{StaticResource C.OkText}"/>
   <SolidColorBrush x:Key="OkBg" Color="{StaticResource C.OkBg}"/>
   <SolidColorBrush x:Key="WarnText" Color="{StaticResource C.WarnText}"/>

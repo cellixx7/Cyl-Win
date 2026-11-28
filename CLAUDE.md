@@ -68,7 +68,7 @@ A barra se esconde e aparece com o mouse. Pode ser fixada.
 - **Sem e-mail** na barra.
 - **Agenda:** se ela atualizar, está ótimo. O vínculo com a conta Google (OAuth, usuário de teste no Google Cloud) fica para depois; ele pode passar a usar só um calendário normal. Não gaste tempo nisso agora.
 - **Sem** IA local e **sem** voz.
-- **Sem** PawnIO e **sem** iniciar com o Windows (autostart).
+- **Sem** PawnIO. Inicia com o Windows pela Tarefa Agendada (`scripts\instalar-inicio.ps1`; desfaz com `scripts\remover-inicio.ps1`).
 - Não mude configurações do Windows além do que for pedido.
 - **Nunca teste de verdade** Desligar, Reiniciar, Suspender ou Bloquear.
 - **Segredos nunca no repositório, nem repetidos em mensagens:** o JSON do cliente OAuth (`%APPDATA%\CylWin\google-client.json`), o token e os links secretos `.ics` da agenda.

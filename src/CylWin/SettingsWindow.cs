@@ -140,7 +140,8 @@ internal sealed class SettingsWindow : GlassSurface
         var (min, max) = dock?.WidthRange() ?? (300, SystemParameters.PrimaryScreenWidth - 16);
         max = Math.Max(min + 10, max);
         double value = Math.Clamp(Config.DockWidth ?? min, min, max);
-        var card = SliderRow("Largura da dock",
+        var card = new StackPanel();
+        card.Children.Add(SliderRow("Largura da dock",
             "No mínimo, a dock fica do tamanho dos ícones. Também dá para esticar pelas bordas dela.",
             min, max, 10, value, v => v <= min + 4 ? "Do tamanho dos ícones" : $"{v:0} px",
             v =>
@@ -148,11 +149,16 @@ internal sealed class SettingsWindow : GlassSurface
                 double? w = v <= min + 4 ? null : v; // voltou ao mínimo: segue o conteúdo
                 dock?.ApplyWidth(w, save: false);
                 Later("dockWidth", () => { if (dock is not null) dock.ApplyWidth(w); else Config.DockWidth = w; });
-            });
+            }));
+        void Corner(bool on) { if (dock is not null) dock.ApplyDesktopCorner(on); else Config.Put("showDesktopCorner", on); }
+        card.Children.Add(ChoiceRow("Cantinho “Mostrar a área de trabalho”",
+            "Uma faixa fininha no canto de baixo à direita da tela, como na barra do Windows. Um clique esconde todas as janelas; outro clique traz de volta.",
+            new[] { (true, "Ligado"), (false, "Desligado") }, Config.ShowDesktopCorner, Corner));
         return Section("Dock", card, () =>
         {
             CancelLater("dockWidth");
             if (dock is not null) dock.ApplyWidth(null); else Config.DockWidth = null;
+            Corner(true);
         });
     }
 

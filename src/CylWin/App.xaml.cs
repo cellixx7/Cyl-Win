@@ -29,6 +29,20 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, _) => TaskbarHider.Restore();
         AppDomain.CurrentDomain.ProcessExit += (_, _) => TaskbarHider.Restore();
 
+        // prioridade acima do normal: a barra e a dock respondem na hora mesmo com o PC ocupado
+        // (só sobe; se a Tarefa Agendada já abriu com prioridade maior, fica como está)
+        try
+        {
+            using var me = System.Diagnostics.Process.GetCurrentProcess();
+            if (me.PriorityClass is System.Diagnostics.ProcessPriorityClass.Normal
+                or System.Diagnostics.ProcessPriorityClass.BelowNormal or System.Diagnostics.ProcessPriorityClass.Idle)
+                me.PriorityClass = System.Diagnostics.ProcessPriorityClass.AboveNormal;
+        }
+        catch { }
+
+        // a barra do Windows some antes de montar o resto (no logon ela nem chega a aparecer direito)
+        TaskbarHider.Hide();
+
         var bar = new TopBar();
         bar.Show();
 

@@ -219,6 +219,9 @@ public static class Config
         }
     }
 
+    /// <summary>O cantinho "Mostrar a área de trabalho" no canto de baixo à direita (padrão: ligado).</summary>
+    public static bool ShowDesktopCorner => Bool("showDesktopCorner") ?? true;
+
     /// <summary>Quanto tempo (ms) o mouse fica parado no item antes de abrir o modal por hover. Padrão 300.</summary>
     public static int HoverDelayMs => Delay("hoverDelayMs");
 

@@ -58,7 +58,50 @@ internal static class TaskbarHider
             _active = true;
             StartWatch();
         }
+        Listen();
         EnsureHidden();
+    }
+
+    private static System.Windows.Interop.HwndSource? _listener;
+    private static uint _taskbarCreated;
+
+    /// <summary>
+    /// Uma janela invisível (de primeiro nível, para receber os avisos que o Windows manda a todas)
+    /// que esconde a barra de novo na hora em que: o Explorer reinicia (TaskbarCreated), a resolução
+    /// ou o monitor muda (WM_DISPLAYCHANGE) ou alguém mexe na área de trabalho (WM_SETTINGCHANGE).
+    /// A conferência de 1 s (Check) continua como rede de segurança.
+    /// </summary>
+    private static void Listen()
+    {
+        if (_listener is not null) return;
+        try
+        {
+            _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
+            _listener = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("CylWin.TaskbarListener")
+            {
+                WindowStyle = unchecked((int)0x80000000) /*WS_POPUP, nunca mostrada*/, Width = 0, Height = 0,
+                ExtendedWindowStyle = 0x00000080 /*WS_EX_TOOLWINDOW*/,
+            });
+            _listener.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
+            {
+                bool again = (_taskbarCreated != 0 && (uint)msg == _taskbarCreated)
+                             || msg == 0x007E /*WM_DISPLAYCHANGE*/
+                             || (msg == 0x001A /*WM_SETTINGCHANGE*/ && w.ToInt64() == 0x002F /*SPI_SETWORKAREA*/);
+                if (again) Soon();
+                return IntPtr.Zero;
+            });
+        }
+        catch { }
+    }
+
+    /// <summary>Esconde agora e de novo daqui a pouco (o Explorer às vezes mostra a barra depois do aviso).</summary>
+    private static void Soon()
+    {
+        var d = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        d.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, EnsureHidden);
+        var later = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+        later.Tick += (_, _) => { later.Stop(); EnsureHidden(); };
+        later.Start();
     }
 
     /// <summary>Confere e esconde de novo se a barra apareceu (Explorer reiniciou, tecla Win, etc.).</summary>
@@ -293,4 +336,5 @@ internal static class TaskbarHider
     [DllImport("kernel32.dll")] private static extern bool SetProcessWorkingSetSize(IntPtr p, nint min, nint max);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("shell32.dll")] private static extern IntPtr SHAppBarMessage(uint msg, ref APPBARDATA data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessage(string name);
 }
