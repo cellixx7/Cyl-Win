@@ -24,6 +24,11 @@ public partial class App : Application
             return;
         }
 
+        // a barra do Windows escondida volta em qualquer saída (normal, atualização ou erro)
+        DispatcherUnhandledException += (_, _) => TaskbarHider.Restore();
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => TaskbarHider.Restore();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => TaskbarHider.Restore();
+
         var bar = new TopBar();
         bar.Show();
 
@@ -38,6 +43,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        TaskbarHider.Restore();
         _single?.Dispose();
         base.OnExit(e);
     }

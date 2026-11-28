@@ -56,6 +56,12 @@
         <MenuItem Header="Redefinir largura da barra" Click="ResetWidth_Click">
           <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE740;"/></MenuItem.Icon>
         </MenuItem>
+        <MenuItem Header="Redefinir largura da dock" Click="ResetDockWidth_Click">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE740;"/></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Esconder a barra do Windows" x:Name="TaskbarItem" IsCheckable="True" Click="Taskbar_Click">
+          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE7C4;"/></MenuItem.Icon>
+        </MenuItem>
         <MenuItem Header="Reiniciar Cyl Win" Click="Restart_Click">
           <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE72C;"/></MenuItem.Icon>
         </MenuItem>

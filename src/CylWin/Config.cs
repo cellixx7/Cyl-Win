@@ -155,6 +155,32 @@ public static class Config
     /// <summary>Mostrar a caixinha do clima ("weather": false desliga). Padrão: sim.</summary>
     public static bool WeatherEnabled => Load()["weather"]?.GetValueKind() != JsonValueKind.False;
 
+    /// <summary>Esconder a barra de tarefas do Windows enquanto o Cyl Win roda (a dock toma o lugar). Padrão: sim.</summary>
+    public static bool HideWindowsTaskbar
+    {
+        get => Load()["hideWindowsTaskbar"]?.GetValueKind() != JsonValueKind.False;
+        set => Set("hideWindowsTaskbar", JsonValue.Create(value));
+    }
+
+    /// <summary>
+    /// Apps fixados na dock, na ordem: caminho de um .lnk ou .exe, ou "aumid:ID" para apps da Store.
+    /// Null = ainda não importou os fixados da barra do Windows.
+    /// </summary>
+    public static List<string>? DockPinned
+    {
+        get => Load()["dockPinned"] is JsonArray arr
+            ? arr.Select(x => x?.GetValue<string>() ?? "").Where(s => s.Length > 0).ToList()
+            : null;
+        set => Set("dockPinned", value is null ? null : new JsonArray(value.Select(u => (JsonNode?)JsonValue.Create(u)).ToArray()));
+    }
+
+    /// <summary>Largura da dock esticada pelas bordas (null = do tamanho do conteúdo).</summary>
+    public static double? DockWidth
+    {
+        get => Load()["dockWidth"] is JsonValue v && v.TryGetValue(out double d) && d > 0 ? d : null;
+        set => Set("dockWidth", value is null ? null : JsonValue.Create(value.Value));
+    }
+
     /// <summary>Lugar do clima (padrão: Esplanada dos Ministérios, Brasília-DF).</summary>
     public static string WeatherPlace => Load()["weatherPlace"] is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s) ? s : "Brasília";
     public static double WeatherLat => Load()["weatherLat"] is JsonValue v && v.TryGetValue(out double d) ? d : -15.7939;

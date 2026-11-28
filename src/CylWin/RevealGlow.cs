@@ -20,7 +20,8 @@ internal sealed class RevealGlow : Window
     private readonly ScaleTransform _lineScale = new(0.05, 1), _haloScale = new(0.3, 0.6);
     private readonly TranslateTransform _shineMove = new();
 
-    public RevealGlow(double width)
+    /// <param name="bottom">brilho na borda de baixo da tela (o da dock): o mesmo desenho, de cabeça para baixo</param>
+    public RevealGlow(double width, bool bottom = false)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -31,7 +32,7 @@ internal sealed class RevealGlow : Window
         ResizeMode = ResizeMode.NoResize;
         Width = width;
         Height = 30;
-        Top = 0;
+        Top = bottom ? SystemParameters.PrimaryScreenHeight - 30 : 0;
         Opacity = 0;
 
         // halo: uma névoa ciano bem suave, mais forte no centro e sumindo nas bordas
@@ -60,7 +61,11 @@ internal sealed class RevealGlow : Window
             Background = Fade(Color.FromRgb(0xE6, 0xFC, 0xFF), 255), RenderTransform = _shineMove, Opacity = 0,
         };
 
-        Content = new Grid { Children = { _halo, _line, _shine }, ClipToBounds = true };
+        Content = new Grid
+        {
+            Children = { _halo, _line, _shine }, ClipToBounds = true,
+            RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(1, bottom ? -1 : 1),
+        };
 
         SourceInitialized += (_, _) =>
         {

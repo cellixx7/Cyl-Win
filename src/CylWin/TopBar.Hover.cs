@@ -13,7 +13,7 @@ namespace CylWin;
 /// </summary>
 public partial class TopBar
 {
-    private void HoverOpen(FrameworkElement anchor, Action open)
+    internal void HoverOpen(FrameworkElement anchor, Action open)
     {
         DispatcherTimer? timer = null;
         HoverBorder? border = null;

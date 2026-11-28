@@ -42,6 +42,7 @@ public partial class TopBar : Window
 
     private bool _shown = true;
     private bool _pinned;
+    private TaskDock? _dock;
     private DateTime _leftAt = DateTime.MaxValue;
     private int _ticks;
 
@@ -101,6 +102,10 @@ public partial class TopBar : Window
             if (Config.WeatherEnabled) SetupWeather();
             SetupMenu();
             SetupClaude();
+            _dock = new TaskDock(this); // a dock de baixo (e esconde a barra do Windows)
+            _dock.Start();
+            _dock.SetPinned(_pinned);
+            TaskbarItem.IsChecked = Config.HideWindowsTaskbar;
             GlowHold(); // a barra começa à vista
             if (Environment.GetCommandLineArgs().Contains(SelfUpdate.UpdatedArg))
                 ShowStatus($"Atualizado para {SelfUpdate.Version}", 3);
@@ -217,6 +222,7 @@ public partial class TopBar : Window
         {
             if (_revealStart is not null) { _revealStart = null; GlowFadeOut(); }
             if (_shown) SlideTo(false);
+            _dock?.CheckMouse(0, 0, true, false, _pinned);
             return;
         }
         if (!Native.GetCursorPos(out var p)) return;
@@ -225,9 +231,11 @@ public partial class TopBar : Window
         double y = p.Y / dpi.DpiScaleY;
 
         bool nearBar = x >= Left - Slack && x <= Left + Width + BoxSpace + Slack && y <= ShownTop + Height + Slack;
+        bool dockNear = _dock?.MouseNear(x, y) == true;
 
         if (!_shown)
         {
+            _dock?.CheckMouse(x, y, false, false, _pinned);
             if (_pinned) { SlideTo(true); return; } // fixada (por exemplo, ao sair da tela cheia)
 
             // encostou na borda de cima: o brilho "carrega" e, completando, a barra desce
@@ -262,7 +270,10 @@ public partial class TopBar : Window
             else if ((DateTime.Now - hp.LeftAt).TotalMilliseconds > hp.CloseMs) Close(hp);
         }
 
-        if (_pinned || nearBar || overPopup || Bar.ContextMenu.IsOpen || CodeOpen)
+        bool topNear = nearBar || overPopup || Bar.ContextMenu.IsOpen || CodeOpen;
+        _dock?.CheckMouse(x, y, false, topNear, _pinned);
+        // as duas barras andam juntas: a de cima fica enquanto o mouse estiver na dock
+        if (_pinned || topNear || dockNear)
         {
             _leftAt = DateTime.MaxValue;
             return;
@@ -270,6 +281,14 @@ public partial class TopBar : Window
 
         if (_leftAt == DateTime.MaxValue) _leftAt = DateTime.Now;
         else if ((DateTime.Now - _leftAt).TotalMilliseconds > HideDelayMs) SlideTo(false);
+    }
+
+    /// <summary>A dock de baixo apareceu pelo mouse: a de cima desce junto.</summary>
+    internal void RevealFromDock()
+    {
+        if (_fullscreen) return;
+        if (!_shown) SlideTo(true);
+        _leftAt = DateTime.MaxValue;
     }
 
     /// <summary>Mostra a barra por 3 s (usado quando o .exe é aberto de novo).</summary>
@@ -348,6 +367,7 @@ public partial class TopBar : Window
         if (_tray?.Popup.IsOpen == true ? _ticks % 2 == 0 : _ticks % 10 == 0 && TrayPinnedPanel.Children.Count + Config.TrayPinned.Count > 0)
             RefreshTray();
         if (_agenda is not null && _ticks % 60 == 0) _ = RefreshAgendaAsync();
+        TaskbarHider.Check(); // a barra do Windows voltou sozinha? esconde de novo
         if (_ticks % 60 == 30) _ = RefreshWeatherAsync(); // ela mesma só busca de 15 em 15 min
         UpdateEventHighlight();
 
@@ -746,7 +766,16 @@ public partial class TopBar : Window
         PinButton.ToolTip = pinned ? "Barra fixa (clique para soltar)" : "Fixar a barra";
         if (save) Config.Pinned = pinned;
         if (_pinned && !_shown) SlideTo(true);
+        _dock?.SetPinned(pinned);
     }
+
+    private void Taskbar_Click(object sender, RoutedEventArgs e)
+    {
+        Config.HideWindowsTaskbar = TaskbarItem.IsChecked;
+        if (TaskbarItem.IsChecked) TaskbarHider.Hide(); else TaskbarHider.Restore();
+    }
+
+    private void ResetDockWidth_Click(object sender, RoutedEventArgs e) => _dock?.ResetWidth();
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
 
