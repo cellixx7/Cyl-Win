@@ -8,3 +8,12 @@ publish/
 google-client.json
 google-token.bin
 publish-next/
+
+# prints de auditoria (podem ter conteúdo pessoal); só o print limpo do monitor entra
+docs/auditoria/**/*.png
+!docs/auditoria/v1/monitor-claude-1.1.png
+
+# config do usuário e segredos
+config.json
+*.ics
+.env
