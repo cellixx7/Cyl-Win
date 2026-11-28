@@ -35,6 +35,10 @@ internal sealed class Hub
         Server.OnOpen = folder => _ui.BeginInvoke(() => OpenFolderRequested?.Invoke(folder));
         Server.Start();
         WriteHubFile();
+        _statusTimer = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromMilliseconds(400) };
+        _statusTimer.Tick += (_, _) => { _statusTimer.Stop(); WriteStatus(); };
+        SessionChanged += _ => QueueStatus();
+        SessionRemoved += _ => QueueStatus();
 
         foreach (var p in S.Projects)
             foreach (var a in p.Agents)
@@ -47,6 +51,57 @@ internal sealed class Hub
         {
             File.WriteAllText(Path.Combine(Config.RunDir, "hub.json"),
                 new JsonObject { ["port"] = Server.Port, ["token"] = Server.Token, ["pid"] = Environment.ProcessId }.ToJsonString());
+        }
+        catch { }
+    }
+
+    // ---------------- status.json (para o Cyl Win mostrar na barra) ----------------
+
+    private readonly DispatcherTimer _statusTimer;
+
+    /// <summary>Junta várias mudanças seguidas numa gravação só (no máximo uma a cada 400 ms).</summary>
+    private void QueueStatus() => _ui.BeginInvoke(() => { if (!_statusTimer.IsEnabled) _statusTimer.Start(); });
+
+    /// <summary>
+    /// run/status.json: os projetos com algum Claude rodando, o estado de cada um, o consumo e as
+    /// etapas. Gravado com troca atômica (arquivo .tmp + Move) para quem lê nunca pegar pela metade.
+    /// </summary>
+    private void WriteStatus()
+    {
+        try
+        {
+            var projects = new JsonArray();
+            foreach (var p in S.Projects)
+            {
+                var agents = Of(p).Where(a => a.Running).OrderByDescending(a => a.Info.Orchestrator).ToList();
+                if (agents.Count == 0) continue;
+                var list = new JsonArray();
+                foreach (var a in agents)
+                {
+                    string model = a.Info.Model ?? (a.Info.Orchestrator ? S.OrchestratorModel : S.WorkerModel) ?? "";
+                    long max = a.ContextTokens > 200_000 || model.Contains("1m", StringComparison.OrdinalIgnoreCase) ? 1_000_000 : 200_000;
+                    list.Add(new JsonObject
+                    {
+                        ["name"] = a.Info.Name,
+                        ["orchestrator"] = a.Info.Orchestrator,
+                        ["state"] = a.State.ToString(),
+                        ["activity"] = a.Activity,
+                        ["since"] = a.StateSince.ToUniversalTime().ToString("o"),
+                        ["task"] = a.Info.Task is { } t ? (t.Length > 200 ? t[..200] : t) : null,
+                        ["isolation"] = a.Info.Isolation,
+                        ["model"] = a.ModelUsed ?? (model.Length > 0 ? model : null),
+                        ["tokens"] = a.Tokens,
+                        ["context"] = a.ContextTokens,
+                        ["contextMax"] = max,
+                        ["todos"] = new JsonArray(a.Todos.Select(x => (JsonNode)new JsonObject { ["text"] = x.Text, ["status"] = x.Status }).ToArray()),
+                    });
+                }
+                projects.Add(new JsonObject { ["id"] = p.Id, ["name"] = p.Name, ["folder"] = p.Folder, ["agents"] = list });
+            }
+            var root = new JsonObject { ["version"] = 1, ["pid"] = Environment.ProcessId, ["updated"] = DateTime.UtcNow.ToString("o"), ["projects"] = projects };
+            string file = Path.Combine(Config.RunDir, "status.json"), tmp = file + ".tmp";
+            File.WriteAllText(tmp, root.ToJsonString());
+            File.Move(tmp, file, true);
         }
         catch { }
     }
@@ -432,6 +487,8 @@ internal sealed class Hub
         foreach (var s in Sessions) s.Stop();
         Server.Stop();
         try { File.Delete(Path.Combine(Config.RunDir, "hub.json")); } catch { }
+        _statusTimer.Stop();
+        try { File.Delete(Path.Combine(Config.RunDir, "status.json")); } catch { }
         Config.Save();
     }
 }

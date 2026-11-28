@@ -27,6 +27,14 @@ internal sealed class AgentSession
     public DateTime StateSince { get; private set; } = DateTime.Now;
     public int Pid { get; private set; }
 
+    /// <summary>As etapas da lista de tarefas dele (TodoWrite): texto e "pending" / "in_progress" / "completed".</summary>
+    public List<(string Text, string Status)> Todos { get; private set; } = new();
+    /// <summary>Tokens gastos na conversa (entrada nova + saída + escrita de cache), somados do histórico.</summary>
+    public long Tokens { get; private set; }
+    /// <summary>Tamanho do contexto na última resposta (o que ele "lembra" agora).</summary>
+    public long ContextTokens { get; private set; }
+    public string? ModelUsed { get; private set; }
+
     public event Action<AgentSession>? Changed;
     public event Action<AgentSession>? Exited;
     /// <summary>Uma resposta terminou (Stop) ou ele pediu algo ao usuário (Notification).</summary>
@@ -191,9 +199,17 @@ internal sealed class AgentSession
                 SetState(AgentState.Working, "pensando");
                 break;
             case "PreToolUse":
+                if (e["tool_name"]?.GetValue<string>() == "TodoWrite" && e["tool_input"]?["todos"] is JsonArray todos)
+                    Todos = todos.OfType<JsonObject>()
+                        .Select(t => (t["content"]?.GetValue<string>() ?? "", t["status"]?.GetValue<string>() ?? "pending"))
+                        .Where(t => t.Item1.Length > 0).ToList();
+                ReadUsage();
                 SetState(AgentState.Working, ToolText(e));
                 break;
             case "Stop":
+                ReadUsage();
+                // a última resposta às vezes ainda não foi gravada no histórico: lê de novo daqui a pouco
+                Task.Delay(1500).ContinueWith(_ => { ReadUsage(); Changed?.Invoke(this); });
                 SetState(AgentState.Done, "terminou a resposta");
                 if (e["last_assistant_message"]?.GetValue<string>() is { Length: > 0 } last) _lastMessage = last;
                 else _lastMessage = null;
@@ -244,6 +260,58 @@ internal sealed class AgentSession
     public void MarkSeen()
     {
         if (State == AgentState.Done) SetState(AgentState.Idle, "pronto");
+    }
+
+    // ---------------- consumo ----------------
+
+    private long _usageOffset;
+    private string? _usagePath;
+    private readonly Dictionary<string, long> _perMessage = new();
+
+    /// <summary>
+    /// Lê só o trecho novo do histórico e soma o "usage" de cada resposta (a mesma resposta aparece
+    /// em várias linhas com o mesmo id: vale a última). Barato: guarda até onde já leu.
+    /// </summary>
+    private void ReadUsage()
+    {
+        lock (_perMessage) ReadUsageLocked();
+    }
+
+    private void ReadUsageLocked()
+    {
+        string? path = TranscriptPath;
+        if (path is null || !File.Exists(path)) return;
+        if (path != _usagePath) { _usagePath = path; _usageOffset = 0; _perMessage.Clear(); }
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (fs.Length < _usageOffset) { _usageOffset = 0; _perMessage.Clear(); }
+            fs.Seek(_usageOffset, SeekOrigin.Begin);
+            var buf = new byte[fs.Length - _usageOffset];
+            int read = 0;
+            while (read < buf.Length) { int n = fs.Read(buf, read, buf.Length - read); if (n <= 0) break; read += n; }
+            int end = read == 0 ? -1 : Array.LastIndexOf(buf, (byte)'\n', read - 1);
+            if (end < 0) return; // linha ainda pela metade
+            _usageOffset += end + 1;
+            foreach (var line in Encoding.UTF8.GetString(buf, 0, end).Split('\n'))
+            {
+                if (!line.Contains("\"usage\"")) continue;
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    if (!doc.RootElement.TryGetProperty("message", out var msg) || !msg.TryGetProperty("usage", out var u)) continue;
+                    long N(string k) => u.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : 0;
+                    long input = N("input_tokens"), output = N("output_tokens"), write = N("cache_creation_input_tokens"), cached = N("cache_read_input_tokens");
+                    string id = msg.TryGetProperty("id", out var idv) ? idv.GetString() ?? line.GetHashCode().ToString() : line.GetHashCode().ToString();
+                    _perMessage[id] = input + output + write;
+                    ContextTokens = input + write + cached + output;
+                    if (msg.TryGetProperty("model", out var m) && m.GetString() is { Length: > 0 } ms && !ms.StartsWith('<')) ModelUsed = ms;
+                }
+                catch { }
+            }
+            Tokens = _perMessage.Values.Sum();
+        }
+        catch { }
     }
 
     // ---------------- resultado ----------------

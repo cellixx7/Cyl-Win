@@ -70,6 +70,7 @@ internal static class SelfTest
             timer.Stop();
             L($"fim: {s.State} em {sw.Elapsed.TotalSeconds:F0}s; pid={s.Pid}");
             L("resultado: " + s.LastResult(false));
+            try { File.Copy(Path.Combine(Config.RunDir, "status.json"), Path.Combine(outDir, "status.json"), true); } catch { L("sem status.json"); }
             Capture(w, Path.Combine(outDir, "3-fim.png"));
             using (var me = Process.GetCurrentProcess())
                 L($"memória do Hub: privada {me.PrivateMemorySize64 / 1048576} MB, working set {me.WorkingSet64 / 1048576} MB");
