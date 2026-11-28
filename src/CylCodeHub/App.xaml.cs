@@ -36,7 +36,7 @@ public partial class App : Application
 
         _single = new Mutex(true, "CylCodeHub.Unico", out bool first);
         Config.Load();
-        if (!first)
+        if (!first && TestArgs is null) // o autoteste roda à parte, mesmo com o Hub aberto
         {
             ForwardToRunning(folder);
             Shutdown();

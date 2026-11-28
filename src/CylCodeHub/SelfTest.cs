@@ -22,7 +22,7 @@ internal static class SelfTest
         void L(string s) { log.AppendLine($"{DateTime.Now:HH:mm:ss.fff} {s}"); }
         var p = hub.OpenProject(folder);
         string mode = Environment.GetEnvironmentVariable("CYLHUB_TESTE_MODO") ?? (Environment.GetEnvironmentVariable("CYLHUB_TESTE_ORQ") == "1" ? "orq" : "");
-        bool orqMode = mode.Length > 0;
+        bool orqMode = mode.Length > 0 && mode != "retomar";
         AgentSession s;
         if (orqMode)
         {
@@ -43,6 +43,8 @@ internal static class SelfTest
         {
             s = hub.AddAgent(p, new AgentInfo { Name = "teste", Model = "haiku", Task = "teste" });
             s.Changed += x => L($"estado: {x.State} · {x.Activity}");
+            // "retomar": simula um Claude que já foi aberto mas fechou antes de salvar a conversa
+            if (mode == "retomar") { s.Info.Started = true; L("simulando conversa nunca salva: " + s.Info.SessionId); }
             L("lançando");
             hub.Launch(s, "Responda apenas a palavra: ok. Não use ferramentas.");
         }

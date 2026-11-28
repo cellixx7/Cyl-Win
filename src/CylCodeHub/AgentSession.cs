@@ -68,15 +68,21 @@ internal sealed class AgentSession
     public (TermPTY term, string cmd, string cwd) Prepare(HubServer server, Settings s, string? firstPrompt)
     {
         string exe = ClaudeExe() ?? throw new InvalidOperationException("Não achei o claude.exe (nem em ~\\.local\\bin, nem no PATH).");
-        bool resume = Info.Started;
-        string cwd = resume && Info.Cwd is { } c && Directory.Exists(c) ? c : Project.Folder;
+        // só retoma se a conversa foi salva de fato; se o Claude fechou antes da primeira mensagem
+        // (ou a pasta não foi confiada), "--resume" dá "No conversation found" — aí começa de novo
+        bool resume = Info.Started && HasConversation();
+        if (Info.Started && !resume) { Info.SessionId = Guid.NewGuid().ToString(); TranscriptPath = null; }
+        string? oldCwd = Info.Cwd is { } c && Directory.Exists(c) ? c : null;
+        string cwd = (resume || Info.Started) && oldCwd is not null ? oldCwd : Project.Folder;
 
         var args = new List<string>();
         if (resume) { args.Add("--resume"); args.Add(Info.SessionId); }
         else
         {
             args.Add("--session-id"); args.Add(Info.SessionId);
-            if (Info.Isolation == "worktree" && Guide.IsGitRepo(Project.Folder)) { args.Add("--worktree"); args.Add(SafeName(Info.Name)); }
+            // worktree já criado numa tentativa anterior: entra nele em vez de criar outro
+            bool inOldWorktree = oldCwd is not null && !string.Equals(Path.GetFullPath(oldCwd).TrimEnd('\\'), Path.GetFullPath(Project.Folder).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            if (Info.Isolation == "worktree" && !inOldWorktree && Guide.IsGitRepo(Project.Folder)) { args.Add("--worktree"); args.Add(SafeName(Info.Name)); }
         }
         args.Add("--name"); args.Add(Info.Orchestrator ? $"Cyl · orquestrador · {Project.Name}" : $"Cyl · {Info.Name}");
         args.Add("--settings"); args.Add(WriteSettings(server));
@@ -297,6 +303,23 @@ internal sealed class AgentSession
             return texts.Count == 0 ? null : string.Join("\n\n", texts).Trim();
         }
         catch { return null; }
+    }
+
+    /// <summary>A conversa existe em disco e tem pelo menos uma mensagem (é o que o --resume exige).</summary>
+    private bool HasConversation()
+    {
+        string? path = TranscriptPath is { } tp && File.Exists(tp) ? tp : GuessTranscript();
+        if (path is null) return false;
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var r = new StreamReader(fs);
+            string? line;
+            while ((line = r.ReadLine()) is not null)
+                if (line.Contains("\"type\":\"user\"") || line.Contains("\"type\":\"assistant\"")) return true;
+        }
+        catch { }
+        return false;
     }
 
     private string? GuessTranscript()
