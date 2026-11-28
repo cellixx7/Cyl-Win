@@ -22,7 +22,7 @@ internal static class SelfTest
         void L(string s) { log.AppendLine($"{DateTime.Now:HH:mm:ss.fff} {s}"); }
         var p = hub.OpenProject(folder);
         string mode = Environment.GetEnvironmentVariable("CYLHUB_TESTE_MODO") ?? (Environment.GetEnvironmentVariable("CYLHUB_TESTE_ORQ") == "1" ? "orq" : "");
-        bool orqMode = mode.Length > 0 && mode != "retomar";
+        bool orqMode = mode.Length > 0 && mode is not ("retomar" or "foco");
         AgentSession s;
         if (orqMode)
         {
@@ -50,7 +50,8 @@ internal static class SelfTest
         }
         var sw = Stopwatch.StartNew();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        bool shot1 = false, shot2 = false;
+        bool shot1 = false, shot2 = false, killed = false, poked = false; double pokedAt = 0;
+        EasyWindowsTerminalControl.TermPTY? dead = null;
         var trusted = new HashSet<AgentSession>();
         timer.Tick += (_, _) =>
         {
@@ -65,7 +66,16 @@ internal static class SelfTest
             if (!shot1 && s.State == AgentState.Working) { shot1 = true; Capture(w, Path.Combine(outDir, "1-abrindo.png")); }
             bool finished = s.State == AgentState.Done && (!orqMode || s.LastResult(false).Contains("FEITO"));
             if (finished && !shot2) { shot2 = true; Capture(w, Path.Combine(outDir, "2-respondeu.png")); }
-            bool done = (shot2 && sw.Elapsed.TotalSeconds > 20) || s.State == AgentState.Stopped && sw.Elapsed.TotalSeconds > 5 || sw.Elapsed.TotalSeconds > (orqMode ? 300 : 120);
+            // "foco": fecha o Claude e manda escrever no terminal morto (o que o aviso de foco fazia)
+            if (mode == "foco" && shot2 && !killed) { killed = true; dead = s.Term; L("matando o claude"); s.Stop(); }
+            if (mode == "foco" && killed && !poked && s.State == AgentState.Stopped && dead is { } d)
+            {
+                poked = true; pokedAt = sw.Elapsed.TotalSeconds;
+                L("escrevendo no terminal sem processo");
+                Dispatcher.CurrentDispatcher.BeginInvoke(() => { d.CloseStdinToApp(); ((Microsoft.Terminal.Wpf.ITerminalConnection)d).WriteInput("\x1b[I"); });
+                Dispatcher.CurrentDispatcher.BeginInvoke(() => L("Hub continua de pé depois da escrita"), DispatcherPriority.Background);
+            }
+            bool done = mode == "foco" ? poked && sw.Elapsed.TotalSeconds > pokedAt + 3 || sw.Elapsed.TotalSeconds > 120 : (shot2 && sw.Elapsed.TotalSeconds > 20) || s.State == AgentState.Stopped && sw.Elapsed.TotalSeconds > 5 || sw.Elapsed.TotalSeconds > (orqMode ? 300 : 120);
             if (!done) return;
             timer.Stop();
             L($"fim: {s.State} em {sw.Elapsed.TotalSeconds:F0}s; pid={s.Pid}");

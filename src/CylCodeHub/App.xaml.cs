@@ -34,6 +34,18 @@ public partial class App : Application
             if (v.Key is string k && (k.StartsWith("CLAUDE_CODE", StringComparison.OrdinalIgnoreCase) || k.StartsWith("CLAUDE_AGENT_SDK", StringComparison.OrdinalIgnoreCase) || k.StartsWith("CLAUDE_PREVIEW", StringComparison.OrdinalIgnoreCase) || k is "CLAUDECODE" or "CLAUDE_PID" or "CLAUDE_EFFORT"))
                 Environment.SetEnvironmentVariable(k, null);
 
+        // o controle do terminal manda o aviso de foco (ESC[I / ESC[O) para o processo mesmo quando o
+        // Claude já fechou; a biblioteca lança "There is no writer attached" e derrubava o Hub inteiro
+        DispatcherUnhandledException += (_, ev) =>
+        {
+            if (ev.Exception is InvalidOperationException ex && ex.Source == "EasyWindowsTerminalControl" ||
+                ev.Exception.StackTrace?.Contains("EasyWindowsTerminalControl.TermPTY") == true)
+            {
+                ev.Handled = true;
+                try { Directory.CreateDirectory(Config.RunDir); File.AppendAllText(Path.Combine(Config.RunDir, "erros-ignorados.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {ev.Exception.Message}\n"); } catch { }
+            }
+        };
+
         _single = new Mutex(true, "CylCodeHub.Unico", out bool first);
         Config.Load();
         if (!first && TestArgs is null) // o autoteste roda à parte, mesmo com o Hub aberto
