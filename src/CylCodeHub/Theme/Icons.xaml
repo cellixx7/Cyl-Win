@@ -1,0 +1,35 @@
+<!--
+  Ícones do Cyl Code Hub: a mesma família de traço do Cyl Win (grade 24×24, traço 2,2, pontas redondas),
+  copiada de D:\Projetos\Cyl-Win\src\CylWin\Theme\Icons.xaml (os marcados "só do Hub" seguem o mesmo traço).
+  Use com <local:LineIcon Data="{StaticResource I.Nome}" Size="16"/> ou LineIcon.Of("Nome", 16). Nada de Segoe MDL2 ou emoji.
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- ===== do Cyl Win ===== -->
+  <StreamGeometry x:Key="I.Check">M20 6 L9 17 L4 12</StreamGeometry>
+  <StreamGeometry x:Key="I.X">M18 6 L6 18 M6 6 L18 18</StreamGeometry>
+  <StreamGeometry x:Key="I.Plus">M5 12 H19 M12 5 V19</StreamGeometry>
+  <StreamGeometry x:Key="I.Minus">M5 12 H19</StreamGeometry>
+  <StreamGeometry x:Key="I.ChevronRight">M9 18 L15 12 L9 6</StreamGeometry>
+  <StreamGeometry x:Key="I.Play">M7 4 L19 12 L7 20 Z</StreamGeometry>
+  <StreamGeometry x:Key="I.Power">M12 2 V12 M18.36 6.64 A9 9 0 1 1 5.64 6.64</StreamGeometry>
+  <StreamGeometry x:Key="I.Engrenagem">M12.22 2 h-0.44 a2 2 0 0 0 -2 2 v0.18 a2 2 0 0 1 -1 1.73 l-0.43 0.25 a2 2 0 0 1 -2 0 l-0.15 -0.08 a2 2 0 0 0 -2.73 0.73 l-0.22 0.38 a2 2 0 0 0 0.73 2.73 l0.15 0.1 a2 2 0 0 1 1 1.72 v0.51 a2 2 0 0 1 -1 1.74 l-0.15 0.09 a2 2 0 0 0 -0.73 2.73 l0.22 0.38 a2 2 0 0 0 2.73 0.73 l0.15 -0.08 a2 2 0 0 1 2 0 l0.43 0.25 a2 2 0 0 1 1 1.73 V20 a2 2 0 0 0 2 2 h0.44 a2 2 0 0 0 2 -2 v-0.18 a2 2 0 0 1 1 -1.73 l0.43 -0.25 a2 2 0 0 1 2 0 l0.15 0.08 a2 2 0 0 0 2.73 -0.73 l0.22 -0.39 a2 2 0 0 0 -0.73 -2.73 l-0.15 -0.08 a2 2 0 0 1 -1 -1.74 v-0.5 a2 2 0 0 1 1 -1.74 l0.15 -0.09 a2 2 0 0 0 0.73 -2.73 l-0.22 -0.38 a2 2 0 0 0 -2.73 -0.73 l-0.15 0.08 a2 2 0 0 1 -2 0 l-0.43 -0.25 a2 2 0 0 1 -1 -1.73 V4 a2 2 0 0 0 -2 -2 Z M9 12 A3 3 0 1 0 15 12 A3 3 0 1 0 9 12</StreamGeometry>
+  <StreamGeometry x:Key="I.Grid">M4 3 H9 A1 1 0 0 1 10 4 V9 A1 1 0 0 1 9 10 H4 A1 1 0 0 1 3 9 V4 A1 1 0 0 1 4 3 Z M15 3 H20 A1 1 0 0 1 21 4 V9 A1 1 0 0 1 20 10 H15 A1 1 0 0 1 14 9 V4 A1 1 0 0 1 15 3 Z M15 14 H20 A1 1 0 0 1 21 15 V20 A1 1 0 0 1 20 21 H15 A1 1 0 0 1 14 20 V15 A1 1 0 0 1 15 14 Z M4 14 H9 A1 1 0 0 1 10 15 V20 A1 1 0 0 1 9 21 H4 A1 1 0 0 1 3 20 V15 A1 1 0 0 1 4 14 Z</StreamGeometry>
+  <StreamGeometry x:Key="I.Folder">M20 20 A2 2 0 0 0 22 18 V8 A2 2 0 0 0 20 6 H12.1 A2 2 0 0 1 10.41 5.1 L9.6 3.9 A2 2 0 0 0 7.93 3 H4 A2 2 0 0 0 2 5 V18 A2 2 0 0 0 4 20 Z</StreamGeometry>
+  <StreamGeometry x:Key="I.External">M15 3 H21 V9 M10 14 L21 3 M18 13 V19 A2 2 0 0 1 16 21 H5 A2 2 0 0 1 3 19 V8 A2 2 0 0 1 5 6 H11</StreamGeometry>
+  <StreamGeometry x:Key="I.Trash">M3 6 H21 M19 6 V20 A2 2 0 0 1 17 22 H7 A2 2 0 0 1 5 20 V6 M8 6 V4 A2 2 0 0 1 10 2 H14 A2 2 0 0 1 16 4 V6</StreamGeometry>
+  <StreamGeometry x:Key="I.Terminal">M4 17 L10 11 L4 5 M12 19 H20</StreamGeometry>
+  <StreamGeometry x:Key="I.Square">M5 3 H19 A2 2 0 0 1 21 5 V19 A2 2 0 0 1 19 21 H5 A2 2 0 0 1 3 19 V5 A2 2 0 0 1 5 3 Z</StreamGeometry>
+  <StreamGeometry x:Key="I.ClaudeStar">M12 3 V21 M3 12 H21 M5.64 5.64 L18.36 18.36 M18.36 5.64 L5.64 18.36</StreamGeometry>
+
+  <!-- ===== só do Hub (mesmo traço) ===== -->
+  <!-- restaurar a janela: dois quadrados sobrepostos -->
+  <StreamGeometry x:Key="I.Restore">M11 9 H19 A2 2 0 0 1 21 11 V19 A2 2 0 0 1 19 21 H11 A2 2 0 0 1 9 19 V11 A2 2 0 0 1 11 9 Z M5 15 A2 2 0 0 1 3 13 V5 A2 2 0 0 1 5 3 H13 A2 2 0 0 1 15 5</StreamGeometry>
+  <!-- ampliar um bloco: setas para os cantos -->
+  <StreamGeometry x:Key="I.Expand">M15 3 H21 V9 M9 21 H3 V15 M21 3 L14 10 M3 21 L10 14</StreamGeometry>
+  <!-- guia de contexto: folha com linhas -->
+  <StreamGeometry x:Key="I.Document">M14 2 H6 A2 2 0 0 0 4 4 V20 A2 2 0 0 0 6 22 H18 A2 2 0 0 0 20 20 V8 Z M14 2 V8 H20 M16 13 H8 M16 17 H8 M10 9 H8</StreamGeometry>
+  <!-- mais opções: três pontos -->
+  <StreamGeometry x:Key="I.More">M5 12 H5.01 M12 12 H12.01 M19 12 H19.01</StreamGeometry>
+</ResourceDictionary>

@@ -69,7 +69,7 @@ public partial class MainWindow : Window
     private void FixMaximized()
     {
         Frame.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
-        MaxIcon.Text = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
+        MaxIcon.Data = LineIcon.Geometry(WindowState == WindowState.Maximized ? "Restore" : "Square");
     }
 
     private void Min_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -159,28 +159,28 @@ public partial class MainWindow : Window
             {
                 var count = new Border
                 {
-                    CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 1, 6, 1), VerticalAlignment = VerticalAlignment.Center,
-                    Background = needs ? new SolidColorBrush(Color.FromArgb(0x40, 0xFB, 0xBF, 0x24)) : new SolidColorBrush(Color.FromArgb(0x33, 0x22, 0xD3, 0xEE)),
-                    Child = new TextBlock { Text = running.ToString(), FontSize = 11, Foreground = Res(needs ? "Warm" : "AccentSoft") },
+                    CornerRadius = new CornerRadius(Theme.RadiusBadge), Padding = new Thickness(6, 1, 6, 2), VerticalAlignment = VerticalAlignment.Center,
+                    Background = Res(needs ? "WarnBg" : "AccentTint"),
+                    Child = new TextBlock { Text = running.ToString(), FontSize = Theme.TextCaption, FontFamily = Theme.MonoFont, FontWeight = FontWeights.SemiBold, Foreground = Res(needs ? "WarnText" : "AccentSoft") },
                 };
                 DockPanel.SetDock(count, Dock.Right);
                 grid.Children.Add(count);
             }
             var texts = new StackPanel();
             texts.Children.Add(new TextBlock { Text = p.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-            texts.Children.Add(new TextBlock { Text = p.Folder, FontSize = 11, Foreground = Res("InkFaint"), TextTrimming = TextTrimming.CharacterEllipsis });
+            texts.Children.Add(new TextBlock { Text = p.Folder, FontSize = Theme.TextCaption, Foreground = Res("InkFaint"), TextTrimming = TextTrimming.CharacterEllipsis });
             grid.Children.Add(texts);
 
             var row = new Button { Style = Sty("RowButton"), Content = grid, Background = p == _project ? Res("Selected") : Brushes.Transparent };
             row.Click += (_, _) => Select(p);
             var menu = new ContextMenu();
-            menu.Items.Add(Item("Abrir a pasta no Explorer", "\uE838", () => Shell("explorer.exe", Quote(p.Folder))));
-            menu.Items.Add(Item("Remover da lista", "\uE74D", () => RemoveProject(p)));
+            menu.Items.Add(Item("Abrir a pasta no Explorer", "Folder", () => Shell("explorer.exe", Quote(p.Folder))));
+            menu.Items.Add(Item("Remover da lista", "Trash", () => RemoveProject(p)));
             row.ContextMenu = menu;
             ProjectsPanel.Children.Add(row);
         }
         if (S.Projects.Count == 0)
-            ProjectsPanel.Children.Add(new TextBlock { Text = "Nenhum projeto ainda. Use o + para abrir uma pasta.", Foreground = Res("InkFaint"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 4, 4, 0), FontSize = 12 });
+            ProjectsPanel.Children.Add(new TextBlock { Text = "Nenhum projeto ainda. Use o + para abrir uma pasta.", Foreground = Res("InkFaint"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 4, 4, 0), FontSize = Theme.TextSmall });
     }
 
     private void RenderAgents()
@@ -194,7 +194,7 @@ public partial class MainWindow : Window
             var texts = new StackPanel();
             texts.Children.Add(new TextBlock { Text = s.Info.Orchestrator ? "Orquestrador" : s.Info.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             string sub = s.Running ? (s.State == AgentState.Working ? s.Activity : Hub.StateText(s.State)) : "fechado";
-            texts.Children.Add(new TextBlock { Text = sub, FontSize = 11, Foreground = Res(s.State == AgentState.NeedsYou ? "Warm" : "InkFaint"), TextTrimming = TextTrimming.CharacterEllipsis });
+            texts.Children.Add(new TextBlock { Text = sub, FontSize = Theme.TextCaption, Foreground = Res(s.State == AgentState.NeedsYou ? "Warm" : "InkFaint"), TextTrimming = TextTrimming.CharacterEllipsis });
             var dp = new DockPanel();
             DockPanel.SetDock(dot, Dock.Left);
             dp.Children.Add(dot);
@@ -214,7 +214,7 @@ public partial class MainWindow : Window
             AgentsPanel.Children.Add(row);
         }
         if (list.Count == 0)
-            AgentsPanel.Children.Add(new TextBlock { Text = "Nenhum Claude neste projeto.", Foreground = Res("InkFaint"), Margin = new Thickness(4, 4, 4, 0), FontSize = 12 });
+            AgentsPanel.Children.Add(new TextBlock { Text = "Nenhum Claude neste projeto.", Foreground = Res("InkFaint"), Margin = new Thickness(4, 4, 4, 0), FontSize = Theme.TextSmall });
     }
 
     private ContextMenu AgentMenu(AgentSession s)
@@ -222,11 +222,11 @@ public partial class MainWindow : Window
         var m = new ContextMenu();
         if (_tiles.TryGetValue(s, out var tile))
         {
-            if (!s.Running) m.Items.Add(Item("Retomar", "\uE768", () => Resume(tile)));
-            m.Items.Add(Item(tile == _focused ? "Voltar para a grade" : "Ampliar", "\uE740", () => ToggleFocus(tile)));
-            m.Items.Add(Item("Abrir no PowerShell", "\uE8A7", () => PopOut(tile)));
-            if (s.Running) m.Items.Add(Item("Fechar o Claude", "\uE711", () => s.Stop()));
-            if (!s.Info.Orchestrator) m.Items.Add(Item("Remover do projeto", "\uE74D", () => RemoveAgent(s)));
+            if (!s.Running) m.Items.Add(Item("Retomar", "Play", () => Resume(tile)));
+            m.Items.Add(Item(tile == _focused ? "Voltar para a grade" : "Ampliar", tile == _focused ? "Grid" : "Expand", () => ToggleFocus(tile)));
+            m.Items.Add(Item("Abrir no PowerShell", "External", () => PopOut(tile)));
+            if (s.Running) m.Items.Add(Item("Fechar o Claude", "Power", () => s.Stop()));
+            if (!s.Info.Orchestrator) m.Items.Add(Item("Remover do projeto", "Trash", () => RemoveAgent(s)));
         }
         return m;
     }
@@ -497,16 +497,16 @@ public partial class MainWindow : Window
         string iso = git && p.IsolationPref == "worktree" ? "worktree" : "compartilhada";
         string model = "";
         var content = new StackPanel();
-        content.Children.Add(Label("NOME"));
+        content.Children.Add(Label("Nome"));
         content.Children.Add(name);
-        content.Children.Add(Label("TAREFA (opcional)"));
+        content.Children.Add(Label("Tarefa (opcional)"));
         content.Children.Add(task);
-        content.Children.Add(Label("ONDE TRABALHA"));
+        content.Children.Add(Label("Onde trabalha"));
         if (git)
             content.Children.Add(Chips(new[] { ("compartilhada", "Pasta do projeto"), ("worktree", "Worktree (cópia isolada)") }, () => iso, v => iso = v));
         else
             content.Children.Add(Text("Pasta do projeto (a pasta não é um repositório git, então não dá para isolar em worktree).", false));
-        content.Children.Add(Label("MODELO"));
+        content.Children.Add(Label("Modelo"));
         content.Children.Add(Chips(Models, () => model, v => model = v));
         Popup? sheet = null;
         var go = Primary("Abrir trabalhador", () =>
@@ -538,7 +538,7 @@ public partial class MainWindow : Window
         content.Children.Add(Text("Tudo o que o orquestrador deve saber deste projeto: o que é, regras, o que não mexer, como testar, preferências. Vai junto no prompt dele (além do CLAUDE.md da pasta). Vale na próxima vez que ele for iniciado.", true));
         content.Children.Add(Gap(10));
         content.Children.Add(box);
-        content.Children.Add(Label("PREFERÊNCIA DE ISOLAMENTO DOS TRABALHADORES"));
+        content.Children.Add(Label("Preferência de isolamento dos trabalhadores"));
         content.Children.Add(Chips(new[] { ("auto", "Ele decide (pontuação)"), ("worktree", "Prefiro worktree"), ("compartilhada", "Prefiro a pasta") }, () => pref, v => pref = v));
         content.Children.Add(Text(Guide.IsGitRepo(p.Folder)
             ? "No modo automático ele soma pontos: mesmos arquivos que outro trabalhador, tarefa grande ou arriscada contam para worktree; tarefa só de leitura, pequena ou que precisa de node_modules/.env contam para a pasta."
@@ -560,14 +560,14 @@ public partial class MainWindow : Window
         if (_project is null) return;
         var p = _project;
         var m = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = PlacementMode.Bottom };
-        m.Items.Add(Item("Abrir a pasta no Explorer", "\uE838", () => Shell("explorer.exe", Quote(p.Folder))));
-        m.Items.Add(Item("PowerShell nesta pasta", "\uE756", () =>
+        m.Items.Add(Item("Abrir a pasta no Explorer", "Folder", () => Shell("explorer.exe", Quote(p.Folder))));
+        m.Items.Add(Item("PowerShell nesta pasta", "Terminal", () =>
         {
             try { Process.Start(new ProcessStartInfo("powershell.exe") { ArgumentList = { "-NoExit" }, UseShellExecute = true, WorkingDirectory = p.Folder }); } catch { }
         }));
         m.Items.Add(new Separator());
-        m.Items.Add(Item("Fechar todos os Claudes do projeto", "\uE711", () => { foreach (var s in _hub.Of(p)) s.Stop(); }));
-        m.Items.Add(Item("Remover projeto da lista", "\uE74D", () => RemoveProject(p)));
+        m.Items.Add(Item("Fechar todos os Claudes do projeto", "Power", () => { foreach (var s in _hub.Of(p)) s.Stop(); }));
+        m.Items.Add(Item("Remover projeto da lista", "Trash", () => RemoveProject(p)));
         m.IsOpen = true;
     }
 
@@ -619,13 +619,13 @@ public partial class MainWindow : Window
                 var dp = new DockPanel();
                 if (known)
                 {
-                    var tag = new TextBlock { Text = "projeto", FontSize = 11, Foreground = Res("AccentSoft"), VerticalAlignment = VerticalAlignment.Center };
+                    var tag = new TextBlock { Text = "projeto", FontSize = Theme.TextCaption, Foreground = Res("AccentSoft"), VerticalAlignment = VerticalAlignment.Center };
                     DockPanel.SetDock(tag, Dock.Right);
                     dp.Children.Add(tag);
                 }
                 var texts = new StackPanel();
                 texts.Children.Add(new TextBlock { Text = Path.GetFileName(f), FontWeight = FontWeights.SemiBold });
-                texts.Children.Add(new TextBlock { Text = f, FontSize = 11, Foreground = Res("InkFaint"), TextTrimming = TextTrimming.CharacterEllipsis });
+                texts.Children.Add(new TextBlock { Text = f, FontSize = Theme.TextCaption, Foreground = Res("InkFaint"), TextTrimming = TextTrimming.CharacterEllipsis });
                 dp.Children.Add(texts);
                 var row = new Button { Style = Sty("RowButton"), Content = dp, Background = f == selected ? Res("Selected") : Brushes.Transparent };
                 row.Click += (_, _) => { selected = f; fill(); };
@@ -648,7 +648,7 @@ public partial class MainWindow : Window
         fill();
 
         var browse = new Button { Style = Sty("HubButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
-        browse.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new TextBlock { Style = Sty("Icon"), Text = "\uE838", FontSize = 12, Margin = new Thickness(0, 0, 7, 0) }, new TextBlock { Text = "Procurar outra pasta…" } } };
+        browse.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Glyph("Folder", 15, new Thickness(0, 0, 8, 0)), new TextBlock { Text = "Procurar outra pasta…" } } };
         browse.Click += (_, _) =>
         {
             sheet!.StaysOpen = true;
@@ -663,7 +663,7 @@ public partial class MainWindow : Window
         content.Children.Add(Gap(6));
         content.Children.Add(new ScrollViewer { Content = list, MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         content.Children.Add(browse);
-        content.Children.Add(Label("OBJETIVO PARA O ORQUESTRADOR (opcional)"));
+        content.Children.Add(Label("Objetivo para o orquestrador (opcional)"));
         content.Children.Add(goal);
         content.Children.Add(startOrq);
 
@@ -683,8 +683,8 @@ public partial class MainWindow : Window
     {
         var box = new Border
         {
-            CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Margin = new Thickness(4, 0, 4, 8), Padding = new Thickness(12, 8, 8, 8),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x99, 0xFB, 0xBF, 0x24)), Background = new SolidColorBrush(Color.FromArgb(0x26, 0xFB, 0xBF, 0x24)),
+            CornerRadius = new CornerRadius(Theme.RadiusSurface), BorderThickness = new Thickness(1), Margin = new Thickness(4, 0, 4, 8), Padding = new Thickness(Theme.Space3, Theme.Space2, Theme.Space2, Theme.Space2),
+            BorderBrush = Res("WarnLine"), Background = Res("WarnBg"),
         };
         var dp = new DockPanel();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -697,7 +697,7 @@ public partial class MainWindow : Window
         dp.Children.Add(buttons);
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
         texts.Children.Add(new TextBlock { Text = $"{r.Project.Name}: o orquestrador quer abrir mais um trabalhador, \"{r.Name}\" ({(r.Isolation == "worktree" ? "worktree" : "pasta do projeto")})", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-        texts.Children.Add(new TextBlock { Text = r.Task.Length > 240 ? r.Task[..240] + "…" : r.Task, Foreground = Res("InkSoft"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) });
+        texts.Children.Add(new TextBlock { Text = r.Task.Length > 240 ? r.Task[..240] + "…" : r.Task, Foreground = Res("InkSoft"), FontSize = Theme.TextSmall, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) });
         dp.Children.Add(texts);
         box.Child = dp;
         Approvals.Children.Add(box);
@@ -728,17 +728,17 @@ public partial class MainWindow : Window
         var s = S;
         var baseBox = new TextBox { Text = s.BaseFolder };
         var content = new StackPanel();
-        content.Children.Add(Label("PASTA BASE DOS PROJETOS"));
+        content.Children.Add(Label("Pasta base dos projetos"));
         content.Children.Add(baseBox);
-        content.Children.Add(Label("MODELO DO ORQUESTRADOR"));
+        content.Children.Add(Label("Modelo do orquestrador"));
         content.Children.Add(Chips(Models, () => s.OrchestratorModel, v => s.OrchestratorModel = v));
-        content.Children.Add(Label("MODELO DOS TRABALHADORES"));
+        content.Children.Add(Label("Modelo dos trabalhadores"));
         content.Children.Add(Chips(Models, () => s.WorkerModel, v => s.WorkerModel = v));
-        content.Children.Add(Label("PERMISSÕES DOS TRABALHADORES"));
+        content.Children.Add(Label("Permissões dos trabalhadores"));
         content.Children.Add(Chips(Permissions, () => s.WorkerPermission, v => s.WorkerPermission = v));
-        content.Children.Add(Label("PERMISSÕES DO ORQUESTRADOR"));
+        content.Children.Add(Label("Permissões do orquestrador"));
         content.Children.Add(Chips(Permissions, () => s.OrchestratorPermission, v => s.OrchestratorPermission = v));
-        content.Children.Add(Label("LIMITES"));
+        content.Children.Add(Label("Limites"));
         content.Children.Add(Stepper("O orquestrador abre sem perguntar até", "trabalhador(es)", () => s.AutoLimit, v => s.AutoLimit = v, 0, 10));
         content.Children.Add(Stepper("No máximo", "Claudes abertos ao mesmo tempo (cada um usa 150 a 250 MB)", () => s.MaxRunning, v => s.MaxRunning = v, 1, 16));
         content.Children.Add(Stepper("Fonte do terminal", "pt", () => s.FontSize, v => s.FontSize = v, 9, 20));
@@ -771,9 +771,17 @@ public partial class MainWindow : Window
         try { Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true }); } catch { }
     }
 
-    private static MenuItem Item(string header, string glyph, Action click)
+    /// <summary>Ícone de traço do design system (Theme/Icons.xaml) pelo nome.</summary>
+    private static LineIcon Glyph(string name, double size, Thickness? margin = null)
     {
-        var i = new MenuItem { Header = header, Icon = new TextBlock { Style = Sty("Icon"), Text = glyph, FontSize = 13 } };
+        var i = LineIcon.Of(name, size);
+        if (margin is { } m) i.Margin = m;
+        return i;
+    }
+
+    private static MenuItem Item(string header, string icon, Action click)
+    {
+        var i = new MenuItem { Header = header, Icon = LineIcon.Of(icon, 15) };
         i.Click += (_, _) => click();
         return i;
     }
@@ -783,7 +791,7 @@ public partial class MainWindow : Window
 
     private static TextBlock Text(string text, bool strong) => new()
     {
-        Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Res(strong ? "InkSoft" : "InkFaint"), FontSize = strong ? 13 : 12,
+        Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Res(strong ? "InkSoft" : "InkFaint"), FontSize = strong ? Theme.TextBody : Theme.TextSmall,
         Margin = new Thickness(0, strong ? 0 : 6, 0, 0),
     };
 
@@ -828,16 +836,16 @@ public partial class MainWindow : Window
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 4) };
         var value = new TextBlock { Text = get().ToString(), FontWeight = FontWeights.SemiBold, MinWidth = 22, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        Button small(string glyph, int delta)
+        Button small(string icon, int delta)
         {
-            var b = new Button { Style = Sty("HubButton"), Height = 24, MinWidth = 24, Padding = new Thickness(4, 0, 4, 0), Background = Res("Track"), Content = new TextBlock { Style = Sty("Icon"), Text = glyph, FontSize = 9 } };
+            var b = new Button { Style = Sty("HubButton"), Height = 26, MinWidth = 26, Padding = new Thickness(5, 0, 5, 0), Background = Res("Track"), Content = Glyph(icon, 13) };
             b.Click += (_, _) => { int v = Math.Clamp(get() + delta, min, max); set(v); value.Text = v.ToString(); };
             return b;
         }
         row.Children.Add(new TextBlock { Text = before, Foreground = Res("InkSoft"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
-        row.Children.Add(small("\uE738", -1));
+        row.Children.Add(small("Minus", -1));
         row.Children.Add(value);
-        row.Children.Add(small("\uE710", +1));
+        row.Children.Add(small("Plus", +1));
         row.Children.Add(new TextBlock { Text = after, Foreground = Res("InkSoft"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 300 });
         return row;
     }
@@ -850,10 +858,10 @@ public partial class MainWindow : Window
     {
         var root = new StackPanel();
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-        var x = new Button { Style = Sty("HubButton"), Height = 26, MinWidth = 26, Padding = new Thickness(5, 0, 5, 0), Content = new TextBlock { Style = Sty("Icon"), Text = "\uE711", FontSize = 10 } };
+        var x = new Button { Style = Sty("SmallButton"), ToolTip = "Fechar", Content = Glyph("X", 15) };
         DockPanel.SetDock(x, Dock.Right);
         head.Children.Add(x);
-        head.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        head.Children.Add(new TextBlock { Text = title, FontSize = Theme.TextTitle, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         root.Children.Add(head);
         root.Children.Add(content);
         if (action is not null)
@@ -865,12 +873,12 @@ public partial class MainWindow : Window
         var border = new Border
         {
             Width = width, Background = Res("GlassStrong"), BorderBrush = Res("Edge"), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14), Padding = new Thickness(18, 14, 18, 16),
+            CornerRadius = new CornerRadius(Theme.RadiusSurface), Padding = new Thickness(Theme.Space4),
             Child = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Max(300, ActualHeight - 120) },
         };
         border.SetValue(TextElement.ForegroundProperty, Res("Ink"));
-        border.SetValue(TextElement.FontFamilyProperty, new FontFamily("Segoe UI"));
-        border.SetValue(TextElement.FontSizeProperty, 13.0);
+        border.SetValue(TextElement.FontFamilyProperty, Theme.UiFont);
+        border.SetValue(TextElement.FontSizeProperty, Theme.TextBody);
         var popup = new Popup
         {
             Child = border, AllowsTransparency = true, StaysOpen = false, PopupAnimation = PopupAnimation.Fade,

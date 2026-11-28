@@ -21,32 +21,32 @@ internal sealed class TerminalTile : Border
     public event Action<TerminalTile>? FocusRequested, ResumeRequested, CloseRequested, RemoveRequested, PopOutRequested;
 
     private readonly Ellipse _dot = new() { Width = 9, Height = 9, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _name = new() { FontWeight = FontWeights.SemiBold, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _activity = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(10, 0, 8, 0) };
-    private readonly TextBlock _badge = new() { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+    private readonly TextBlock _name = new() { FontWeight = FontWeights.SemiBold, FontSize = Theme.TextBody, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _activity = new() { FontSize = Theme.TextSmall, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(10, 0, 8, 0) };
+    private readonly TextBlock _badge = new() { FontSize = Theme.TextCaption, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
     private readonly Grid _body = new();
     private readonly Button _focusBtn;
     private EasyTerminalControl? _term;
     private (TermPTY term, string cmd, string cwd)? _pending;
-    private readonly SolidColorBrush _edge = new(Color.FromArgb(0x29, 255, 255, 255));
+    private readonly SolidColorBrush _edge = new(Theme.Color("Line"));
     private bool _focused;
 
     public TerminalTile(AgentSession session)
     {
         Session = session;
-        CornerRadius = new CornerRadius(10);
+        CornerRadius = new CornerRadius(Theme.RadiusSurface);
         BorderThickness = new Thickness(1);
         BorderBrush = _edge;
-        Background = (Brush)Application.Current.FindResource("Panel");
+        Background = Theme.Brush("TermBg");
         Margin = new Thickness(4);
         ClipToBounds = true;
 
         var head = new DockPanel { Height = 34, Margin = new Thickness(10, 0, 4, 0), LastChildFill = true, Background = Brushes.Transparent };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        _focusBtn = IconButton("", "Ampliar este bloco (duplo clique no cabeçalho também)", () => FocusRequested?.Invoke(this));
+        _focusBtn = IconButton("Expand", "Ampliar este bloco (duplo clique no cabeçalho também)", () => FocusRequested?.Invoke(this));
         buttons.Children.Add(_focusBtn);
-        buttons.Children.Add(IconButton("", "Abrir esta conversa no PowerShell (sai do Hub)", () => PopOutRequested?.Invoke(this)));
-        buttons.Children.Add(IconButton("", "Fechar o Claude (a conversa fica salva)", () => CloseRequested?.Invoke(this)));
+        buttons.Children.Add(IconButton("External", "Abrir esta conversa no PowerShell (sai do Hub)", () => PopOutRequested?.Invoke(this)));
+        buttons.Children.Add(IconButton("Power", "Fechar o Claude (a conversa fica salva)", () => CloseRequested?.Invoke(this)));
         DockPanel.SetDock(buttons, Dock.Right);
         head.Children.Add(buttons);
 
@@ -79,8 +79,8 @@ internal sealed class TerminalTile : Border
         _name.Foreground = (Brush)Application.Current.FindResource("Ink");
 
         // borda com fade de 0,3 s no hover
-        MouseEnter += (_, _) => Fade(_focused ? 0x99 : 0x4D);
-        MouseLeave += (_, _) => Fade(_focused ? 0x99 : 0x29);
+        MouseEnter += (_, _) => Fade(true);
+        MouseLeave += (_, _) => Fade(false);
         IsVisibleChanged += (_, _) => { if (IsVisible) StartPending(); };
 
         Refresh();
@@ -89,24 +89,25 @@ internal sealed class TerminalTile : Border
     public void SetFocused(bool focused)
     {
         _focused = focused;
-        Fade(focused ? 0x99 : (IsMouseOver ? 0x4D : 0x29));
-        ((TextBlock)_focusBtn.Content).Text = focused ? "" : "";
+        Fade(IsMouseOver);
+        ((LineIcon)_focusBtn.Content).Data = LineIcon.Geometry(focused ? "Grid" : "Expand");
         _focusBtn.ToolTip = focused ? "Voltar para a grade" : "Ampliar este bloco (duplo clique no cabeçalho também)";
     }
 
-    private void Fade(int alpha)
+    /// <summary>Borda do bloco: linha 10%, 14% no hover, roxa quando ampliado (fade de 300 ms).</summary>
+    private void Fade(bool hover)
     {
-        var to = _focused ? Color.FromArgb((byte)alpha, 0x22, 0xD3, 0xEE) : Color.FromArgb((byte)alpha, 255, 255, 255);
-        _edge.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(to, TimeSpan.FromSeconds(0.3)));
+        var to = Theme.Color(_focused ? (hover ? "Accent" : "AccentLine") : (hover ? "LineStrong" : "Line"));
+        _edge.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(to, Theme.Slow));
     }
 
-    private static Button IconButton(string glyph, string tip, Action click)
+    private static Button IconButton(string icon, string tip, Action click)
     {
         var b = new Button
         {
-            Style = (Style)Application.Current.FindResource("HubButton"),
-            Content = new TextBlock { Style = (Style)Application.Current.FindResource("Icon"), Text = glyph, FontSize = 11 },
-            ToolTip = tip, Height = 26, MinWidth = 26, Padding = new Thickness(5, 0, 5, 0),
+            Style = (Style)Application.Current.FindResource("SmallButton"),
+            Content = LineIcon.Of(icon, 15),
+            ToolTip = tip,
         };
         b.Click += (_, _) => click();
         return b;
@@ -178,9 +179,9 @@ internal sealed class TerminalTile : Border
         {
             StartupCommandLine = p.cmd,
             WorkingDirectory = p.cwd,
-            FontFamilyWhenSettingTheme = new FontFamily("Consolas"),
+            FontFamilyWhenSettingTheme = Theme.TerminalFont,
             FontSizeWhenSettingTheme = s.FontSize,
-            Theme = Theme(),
+            Theme = TermTheme(),
             IsCursorVisible = true,
             // já é o padrão (conferido na 1.0.38), mas explícito: com true a biblioteca guarda toda a saída num StringBuilder sem limite
             LogConPTYOutput = false,
@@ -235,7 +236,7 @@ internal sealed class TerminalTile : Border
             panel.Children.Add(new TextBlock
             {
                 Text = "Tarefa: " + (Session.Info.Task.Length > 220 ? Session.Info.Task[..220] + "…" : Session.Info.Task),
-                Foreground = (Brush)Application.Current.FindResource("InkFaint"), FontSize = 12,
+                Foreground = (Brush)Application.Current.FindResource("InkFaint"), FontSize = Theme.TextSmall,
                 TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 0, 12),
             });
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
@@ -259,19 +260,16 @@ internal sealed class TerminalTile : Border
         return e;
     }
 
-    private static uint C(int rgb) => (uint)(((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF));
+    /// <summary>Cor de token (Tokens.xaml) no formato do terminal (0x00BBGGRR).</summary>
+    private static uint C(string key) { var c = Theme.Color(key); return (uint)(c.B << 16 | c.G << 8 | c.R); }
 
-    /// <summary>Tema escuro azulado, combinando com o vidro do Cyl Win.</summary>
-    private static TerminalTheme Theme() => new()
+    /// <summary>Esquema do terminal: obsidiana com roxo, as cores moram em Theme/Tokens.xaml (C.Term*).</summary>
+    private static TerminalTheme TermTheme() => new()
     {
-        DefaultBackground = C(0x0A1A24),
-        DefaultForeground = C(0xE6EDF3),
-        DefaultSelectionBackground = C(0x1F6F80),
+        DefaultBackground = C("TermBg"),
+        DefaultForeground = C("TermFg"),
+        DefaultSelectionBackground = C("TermSelection"),
         CursorStyle = CursorStyle.BlinkingBar,
-        ColorTable = new[]
-        {
-            C(0x0A1A24), C(0xF87171), C(0x4ADE80), C(0xFBBF24), C(0x60A5FA), C(0xC084FC), C(0x22D3EE), C(0xD7DEE4),
-            C(0x5B6B76), C(0xFCA5A5), C(0x86EFAC), C(0xFDE68A), C(0x93C5FD), C(0xD8B4FE), C(0x7EE7F7), C(0xFFFFFF),
-        },
+        ColorTable = Enumerable.Range(0, 16).Select(n => C("Term" + n)).ToArray(),
     };
 }

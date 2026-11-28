@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -7,14 +7,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>CylCodeHub</AssemblyName>
     <RootNamespace>CylCodeHub</RootNamespace>
-    <Version>0.2.2</Version>
+    <Version>0.2.3</Version>
     <ApplicationIcon>icone.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <DebugType>none</DebugType>
     <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
 
-    <!-- Menos memória: coletor de lixo simples, sem otimizações que guardam dados extras. -->
+    <!-- Menos memÃ³ria: coletor de lixo simples, sem otimizaÃ§Ãµes que guardam dados extras. -->
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
@@ -26,8 +26,11 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="icone.ico" />
+    <!-- fontes do design system (as mesmas do Cyl Win, licença OFL) -->
+    <Resource Include="Theme\Fonts\*.ttf" />
+    <None Include="Theme\Fonts\OFL-*.txt" />
   </ItemGroup>
-  <!-- os símbolos de depuração do terminal nativo pesam 85 MB e não servem para rodar -->
+  <!-- os sÃ­mbolos de depuraÃ§Ã£o do terminal nativo pesam 85 MB e nÃ£o servem para rodar -->
   <Target Name="TiraPdbNativo" AfterTargets="Publish">
     <ItemGroup><PdbNativo Include="$(PublishDir)Microsoft.Terminal.Control.pdb" /></ItemGroup>
     <Delete Files="@(PdbNativo)" />
