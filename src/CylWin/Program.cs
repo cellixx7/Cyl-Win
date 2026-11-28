@@ -120,14 +120,33 @@ public static class Program
             new("testes", false, "NeedsYou", "pediu permissão", now.AddMinutes(-1), "Rodar os testes", "haiku", 9_800, 9_000, 200_000, new()),
             new("docs", false, "Done", "terminou a resposta", now.AddMinutes(-20), "Atualizar o README", "haiku", 5_100, 5_000, 200_000, new()),
         });
+        // consumo do plano de exemplo (sem rede): 5 h em atenção, semana normal
+        ClaudeUsage.UseSample(new UsageSnapshot(new UsageLimit(78, now.AddHours(2).AddMinutes(10)), new UsageLimit(32, now.AddDays(5).AddHours(17)), now.AddMinutes(-2)));
+        HubStatus.UseSample(new List<HubProject> { p });
+
         var list = new System.Windows.Controls.StackPanel();
+        list.Children.Add(UsageView.Card());
         list.Children.Add(HubView.Card(p, _ => { }));
         list.Children.Add(HubView.CompactRow(p, _ => { }));
-        var panel = new GlassBorder { Elevated = true, Width = 380, Padding = new System.Windows.Thickness(Theme.Space4), Child = list };
+        var popup = new GlassBorder { Elevated = true, Width = 380, Padding = new System.Windows.Thickness(Theme.Space4), Child = list };
+
+        // o widget fixado, fechado e aberto, ao lado do painel da barra
+        var widgets = new System.Windows.Controls.StackPanel { Margin = new System.Windows.Thickness(Theme.Space4, 0, 0, 0) };
+        var compact = new HubWidget(_ => { }, () => { }).TakePanel(false);
+        compact.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+        widgets.Children.Add(compact);
+        var wide = new HubWidget(_ => { }, () => { }).TakePanel(true);
+        wide.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+        wide.Margin = new System.Windows.Thickness(0, Theme.Space4, 0, 0);
+        widgets.Children.Add(wide);
+
+        var panel = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        panel.Children.Add(new System.Windows.Controls.Border { Child = popup, VerticalAlignment = System.Windows.VerticalAlignment.Top });
+        panel.Children.Add(widgets);
         System.Windows.Documents.TextElement.SetFontFamily(panel, Theme.UiFont);
         System.Windows.Documents.TextElement.SetFontSize(panel, Theme.TextBody);
         System.Windows.Documents.TextElement.SetForeground(panel, Theme.Brush("Text"));
-        panel.Measure(new System.Windows.Size(380, double.PositiveInfinity));
+        panel.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
         panel.Arrange(new System.Windows.Rect(panel.DesiredSize));
         panel.UpdateLayout();
         var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(panel.ActualWidth * 2), (int)Math.Ceiling(panel.ActualHeight * 2), 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
@@ -138,7 +157,6 @@ public static class Program
         var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
         enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
         using (var fs = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cylwin-hub-amostra.png"))) enc.Save(fs);
-        _ = new HubWidget(_ => { }, () => { });
     }
 
     /// <summary>Grava um elemento já arranjado como imagem em %TEMP% (fundo escuro por baixo, 2x).</summary>

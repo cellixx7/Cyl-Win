@@ -25,6 +25,7 @@ public partial class TopBar
     private void SetupHubMonitor()
     {
         HubStatus.Changed += OnHubChanged;
+        ClaudeUsage.Changed += () => { if (_hubPop?.Popup.IsOpen == true) FillHubPopup(); };
         HubStatus.EnsureWatching(Dispatcher);
         HoverOpen(CodeButton, OpenHubPopup);
         if (Config.Bool("hubWidget") == true) SetHubPinned(true);
@@ -39,7 +40,7 @@ public partial class TopBar
             HubStatus.EnsureWatching(Dispatcher);
             if (HubStatus.HubOpen) HubStatus.CheckAlive();
         }
-        if (_ticks % 30 == 0 && HubStatus.Projects.Count > 0)
+        if (_ticks % 30 == 0 && (HubStatus.Projects.Count > 0 || ClaudeUsage.Enabled)) // "há X min" e "zera em…"
         {
             if (_hubPop?.Popup.IsOpen == true) FillHubPopup();
             _hubWidget?.Refresh();
@@ -118,6 +119,7 @@ public partial class TopBar
             _hubPop = MakePopup(CodeButton, PopupPanel(380, root), 500);
         }
         CloseOthers(_hubPop);
+        ClaudeUsage.Poke();
         FillHubPopup();
         Open(_hubPop);
         _hubPop.Popup.HorizontalOffset = -8 - Theme.ShadowPad; // o botão fica no canto: alinha pela esquerda
@@ -127,6 +129,7 @@ public partial class TopBar
     {
         if (_hubBody is null) return;
         _hubBody.Children.Clear();
+        if (ClaudeUsage.Enabled) _hubBody.Children.Add(UsageView.Card());
         if (HubStatus.Projects.Count == 0) { _hubBody.Children.Add(HubView.Empty()); return; }
         foreach (var p in HubStatus.Projects) _hubBody.Children.Add(HubView.Card(p, OpenProjectInHub));
     }

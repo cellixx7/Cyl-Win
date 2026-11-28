@@ -50,6 +50,9 @@ internal static class HubStatus
     private static DispatcherTimer? _debounce;
     private static int _pid;
 
+    /// <summary>Só para o autoteste: projetos de exemplo.</summary>
+    internal static void UseSample(List<HubProject> projects) { Projects = projects; HubOpen = true; }
+
     public static bool AnyBusy => Projects.Any(p => p.Agents.Any(a => a.Busy));
     public static bool AnyNeedsYou => Projects.Any(p => p.Agents.Any(a => a.NeedsYou));
 
