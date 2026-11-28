@@ -86,7 +86,7 @@ internal static class SelfTest
                 L($"memória do Hub: privada {me.PrivateMemorySize64 / 1048576} MB, working set {me.WorkingSet64 / 1048576} MB");
             if (s.Pid > 0)
                 try { using var c = Process.GetProcessById(s.Pid); L($"memória do claude.exe: {c.WorkingSet64 / 1048576} MB"); } catch { }
-            Native.TrimMemory(true);
+            Native.TrimMemory(true, trimWorkingSet: true);
             using (var me = Process.GetCurrentProcess())
                 L($"depois de aparar: privada {me.PrivateMemorySize64 / 1048576} MB, working set {me.WorkingSet64 / 1048576} MB");
             File.WriteAllText(Path.Combine(outDir, "relatorio.txt"), log.ToString());

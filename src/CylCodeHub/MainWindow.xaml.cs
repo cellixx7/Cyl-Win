@@ -39,7 +39,12 @@ public partial class MainWindow : Window
         if (S.Maximized) WindowState = WindowState.Maximized;
 
         SourceInitialized += (_, _) => Native.EnableBlur(new WindowInteropHelper(this).Handle);
-        StateChanged += (_, _) => FixMaximized();
+        StateChanged += (_, _) =>
+        {
+            FixMaximized();
+            // devolver páginas ao Windows só minimizado: com a janela ativa isso fazia a tela engasgar na volta
+            if (WindowState == WindowState.Minimized) Native.TrimMemory(force: true, trimWorkingSet: true);
+        };
         Loaded += (_, _) =>
         {
             FixMaximized();
@@ -47,10 +52,12 @@ public partial class MainWindow : Window
                 : S.Projects.FirstOrDefault(p => p.Id == S.LastProject) ?? S.Projects.OrderByDescending(p => p.LastUsed).FirstOrDefault();
             foreach (var s in _hub.Sessions) EnsureTile(s);
             Select(start);
-            Native.TrimMemory(true);
+            Native.TrimMemory(true, trimWorkingSet: true);
             if (App.TestArgs is { } ta) SelfTest.Run(this, _hub, ta.folder, ta.output);
         };
         Deactivated += (_, _) => Native.TrimMemory();
+        // só guarda os estados que ainda valem (antes a lista crescia para sempre)
+        Activated += (_, _) => _flashed.RemoveWhere(x => x.Item1.StateSince != x.Item2);
 
         _memTimer.Tick += (_, _) => UpdateMem();
         _memTimer.Start();
@@ -278,13 +285,28 @@ public partial class MainWindow : Window
         if (_hub.Launch(t.Session) is { } err) Toast(err);
     }
 
+    private DispatcherTimer? _renderTimer;
+    private bool _renderCurrent;
+
     private void OnSessionChanged(AgentSession s)
     {
+        // o bloco do terminal é barato (só textos): na hora. As listas da lateral são refeitas do zero,
+        // e os hooks chegam a toda hora (cada ferramenta de cada Claude): no máximo a cada 200 ms.
         if (_tiles.TryGetValue(s, out var t)) t.Refresh();
-        if (s.Project == _project) { RenderAgents(); RenderHeader(); }
-        RenderProjects();
-        Layout();
-        UpdateMem();
+        if (s.Project == _project) _renderCurrent = true;
+        if (_renderTimer is null)
+        {
+            _renderTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(200) };
+            _renderTimer.Tick += (_, _) =>
+            {
+                _renderTimer.Stop();
+                if (_renderCurrent) { _renderCurrent = false; RenderAgents(); RenderHeader(); }
+                RenderProjects();
+                Layout();
+                UpdateMem();
+            };
+        }
+        if (!_renderTimer.IsEnabled) _renderTimer.Start();
         // janela no fundo: pisca na barra de tarefas quando alguém precisa de você ou o orquestrador respondeu
         if (!IsActive && (s.State == AgentState.NeedsYou || (s.State == AgentState.Done && s.Info.Orchestrator)) && _flashed.Add((s, s.StateSince)))
             FlashTaskbar();

@@ -98,13 +98,26 @@ internal sealed class Hub
                 }
                 projects.Add(new JsonObject { ["id"] = p.Id, ["name"] = p.Name, ["folder"] = p.Folder, ["agents"] = list });
             }
+            // nada mudou de verdade (só o horário): não regrava, para o Cyl Win não redesenhar à toa
+            string sig = projects.ToJsonString();
+            if (sig == _lastStatus) return;
             var root = new JsonObject { ["version"] = 1, ["pid"] = Environment.ProcessId, ["updated"] = DateTime.UtcNow.ToString("o"), ["projects"] = projects };
             string file = Path.Combine(Config.RunDir, "status.json"), tmp = file + ".tmp";
             File.WriteAllText(tmp, root.ToJsonString());
             File.Move(tmp, file, true);
+            _lastStatus = sig;
+            _statusFails = 0;
         }
-        catch { }
+        catch
+        {
+            // quase sempre o Cyl Win lendo o arquivo neste instante: tenta de novo em 400 ms
+            // (antes o erro era engolido e a mudança só saía na próxima, às vezes nunca)
+            if (++_statusFails <= 10) _statusTimer.Start();
+        }
     }
+
+    private string? _lastStatus;
+    private int _statusFails;
 
     public AgentSession? Find(string agentId) => Sessions.FirstOrDefault(s => s.Info.Id == agentId);
     public IEnumerable<AgentSession> Of(ProjectInfo p) => Sessions.Where(s => s.Project == p);
@@ -219,19 +232,27 @@ internal sealed class Hub
         if (!S.NotifyOrchestrator) return;
         var orq = OrchestratorOf(p);
         if (orq is null || !orq.Running || orq.State is not (AgentState.Done or AgentState.Idle)) return;
-        var done = Of(p).Where(w => !w.Info.Orchestrator && w.PendingNotice).ToList();
-        if (done.Count == 0) return;
-        foreach (var w in done) w.PendingNotice = false;
-        string list = string.Join(", ", done.Select(w => $"{w.Info.Name} ({StateText(w.State)})"));
+        if (!Of(p).Any(w => !w.Info.Orchestrator && w.PendingNotice)) return;
+        if (!_delivering.Add(p)) return; // já tem um aviso a caminho para este projeto
         // pequena pausa: o Claude acabou de parar e ainda está redesenhando a caixa de texto
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            orq.Type($"[Cyl Hub] Aviso automático: {list}. Use ler_resultado para ver o resumo e decida o próximo passo.");
+            _delivering.Remove(p);
+            // confere de novo: nesse 1,5 s o orquestrador pode ter voltado a trabalhar ou fechado.
+            // Os avisos só são dados como entregues se o texto foi digitado de fato.
+            if (!orq.Running || orq.State is not (AgentState.Done or AgentState.Idle)) return;
+            var done = Of(p).Where(w => !w.Info.Orchestrator && w.PendingNotice).ToList();
+            if (done.Count == 0) return;
+            string list = string.Join(", ", done.Select(w => $"{w.Info.Name} ({StateText(w.State)})"));
+            if (orq.Type($"[Cyl Hub] Aviso automático: {list}. Use ler_resultado para ver o resumo e decida o próximo passo."))
+                foreach (var w in done) w.PendingNotice = false;
         };
         timer.Start();
     }
+
+    private readonly HashSet<ProjectInfo> _delivering = new();
 
     public static string StateText(AgentState s) => s switch
     {
@@ -295,7 +316,7 @@ internal sealed class Hub
                 "listar_trabalhadores" => List(orq.Project),
                 "criar_trabalhador" => await Create(orq.Project, args),
                 "enviar_mensagem" => Send(orq.Project, args),
-                "ler_resultado" => Read(orq.Project, args),
+                "ler_resultado" => await Read(orq.Project, args),
                 "aguardar" => await Wait(orq.Project, args),
                 "encerrar_trabalhador" => Close(orq.Project, args),
                 _ => throw new InvalidOperationException("ferramenta desconhecida: " + name),
@@ -356,8 +377,9 @@ internal sealed class Hub
         {
             var req = new ApprovalRequest { Project = p, Name = name, Task = task, Isolation = iso };
             ApprovalRequested?.Invoke(req);
-            var done = await Task.WhenAny(req.Answer.Task, Task.Delay(TimeSpan.FromMinutes(10)));
-            if (done != req.Answer.Task || !req.Answer.Task.Result)
+            await Task.WhenAny(req.Answer.Task, Task.Delay(TimeSpan.FromMinutes(10)));
+            req.Answer.TrySetResult(false); // venceu o prazo: conta como "não" e o quadro some da tela
+            if (!req.Answer.Task.Result)
                 return $"O usuário não aprovou criar '{name}' agora (já há {active} trabalhadores ativos). Reaproveite um que esteja pronto com enviar_mensagem, ou espere algum terminar.";
             if (CanStart() is { } err2) throw new InvalidOperationException(err2);
         }
@@ -383,12 +405,17 @@ internal sealed class Hub
         if (!w.Running)
         {
             if (Launch(w) is { } e) throw new InvalidOperationException(e);
-            // retomado agora: digita quando estiver pronto
+            // retomado agora: digita quando estiver pronto. Se ele fechar antes, ou não abrir em
+            // 5 min, desiste (antes o ouvinte ficava pendurado e digitava a mensagem velha numa retomada futura)
+            bool waiting = true;
             void ready(AgentSession x)
             {
-                if (x.State is AgentState.Idle) { x.Changed -= ready; _ui.BeginInvoke(() => x.Type(msg)); }
+                if (!waiting) return;
+                if (x.State is AgentState.Idle) { waiting = false; x.Changed -= ready; _ui.BeginInvoke(() => x.Type(msg)); }
+                else if (x.State is AgentState.Stopped) { waiting = false; x.Changed -= ready; }
             }
             w.Changed += ready;
+            Task.Delay(TimeSpan.FromMinutes(5)).ContinueWith(_ => _ui.BeginInvoke(() => { waiting = false; w.Changed -= ready; }));
             return $"'{w.Info.Name}' estava parado; retomei a conversa dele e a mensagem vai assim que ele abrir.";
         }
         w.PendingNotice = false;
@@ -399,12 +426,14 @@ internal sealed class Hub
             : $"Mensagem enviada a '{w.Info.Name}'.";
     }
 
-    private string Read(ProjectInfo p, JsonObject args)
+    private async Task<string> Read(ProjectInfo p, JsonObject args)
     {
         var w = Worker(p, args);
         bool full = args["completo"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
         w.PendingNotice = false;
-        return $"[{w.Info.Name} · {StateText(w.State)}]\n" + w.LastResult(!full);
+        string head = $"[{w.Info.Name} · {StateText(w.State)}]\n";
+        // pode ler até 4 MB do histórico: fora da thread da interface
+        return head + await Task.Run(() => w.LastResult(!full));
     }
 
     private async Task<string> Wait(ProjectInfo p, JsonObject args)

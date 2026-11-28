@@ -14,6 +14,8 @@ public sealed class AgentInfo
     public string SessionId { get; set; } = Guid.NewGuid().ToString();
     /// <summary>Pasta onde ele roda de fato (a do projeto ou a do worktree).</summary>
     public string? Cwd { get; set; }
+    /// <summary>O .jsonl da conversa (vem nos hooks); guardado para não precisar procurar depois.</summary>
+    public string? Transcript { get; set; }
     /// <summary>"worktree" ou "compartilhada".</summary>
     public string Isolation { get; set; } = "compartilhada";
     public string? Model { get; set; }
@@ -63,9 +65,15 @@ public sealed class Settings
 
 internal static class Config
 {
-    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CylCodeHub");
-    public static readonly string RunDir = Path.Combine(Dir, "run");
-    private static readonly string FilePath = Path.Combine(Dir, "config.json");
+    public static string Dir { get; private set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CylCodeHub");
+    public static string RunDir => Path.Combine(Dir, "run");
+    private static string FilePath => Path.Combine(Dir, "config.json");
+
+    /// <summary>
+    /// O autoteste usa uma pasta só dele: senão, rodando com o Hub aberto, ele regravaria o config
+    /// e apagaria o hub.json e o status.json do Hub de verdade ao terminar.
+    /// </summary>
+    public static void UseDir(string dir) => Dir = dir;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,

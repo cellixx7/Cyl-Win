@@ -35,14 +35,19 @@ internal static class Native
 
     [DllImport("kernel32.dll")] private static extern bool SetProcessWorkingSetSize(IntPtr proc, IntPtr min, IntPtr max);
 
-    /// <summary>Recolhe o lixo e devolve ao Windows as páginas que o Hub não está usando.</summary>
-    public static void TrimMemory(bool force = false)
+    /// <summary>
+    /// Recolhe o lixo (sem compactar, que congela a tela) e, com trimWorkingSet, devolve ao Windows as
+    /// páginas que o Hub não está usando. Isso só com a janela minimizada (ou no início): com ela na
+    /// frente, as páginas voltam por falta de página e a tela engasga.
+    /// </summary>
+    public static void TrimMemory(bool force = false, bool trimWorkingSet = false)
     {
         if (!force && (DateTime.UtcNow - _lastTrim).TotalSeconds < 30) return;
         _lastTrim = DateTime.UtcNow;
-        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
-        GC.WaitForPendingFinalizers();
-        SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, -1, -1);
+        GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: false);
+        if (!trimWorkingSet) return;
+        using var me = Process.GetCurrentProcess();
+        SetProcessWorkingSetSize(me.Handle, -1, -1);
     }
 
     // ---------- Trazer janela para a frente ----------

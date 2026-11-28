@@ -40,10 +40,23 @@ internal sealed class AgentSession
     /// <summary>Uma resposta terminou (Stop) ou ele pediu algo ao usuário (Notification).</summary>
     public event Action<AgentSession>? Finished;
 
+    /// <summary>A thread da interface: todo estado muda só nela (hooks, timers e o fim do processo passam por aqui).</summary>
+    private readonly System.Windows.Threading.Dispatcher _ui;
+
     public AgentSession(ProjectInfo project, AgentInfo info)
     {
         Project = project;
         Info = info;
+        _ui = System.Windows.Application.Current?.Dispatcher ?? System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        // o histórico fica salvo: depois de reabrir o Hub não precisa procurar em ~\.claude\projects
+        if (info.Transcript is { Length: > 0 } t && File.Exists(t)) TranscriptPath = t;
+    }
+
+    /// <summary>Roda na thread da interface (na hora, se já estiver nela).</summary>
+    private void Post(Action a)
+    {
+        if (_ui.CheckAccess()) a();
+        else _ui.BeginInvoke(a);
     }
 
     public bool Running => Term is not null && State != AgentState.Stopped;
@@ -79,7 +92,7 @@ internal sealed class AgentSession
         // só retoma se a conversa foi salva de fato; se o Claude fechou antes da primeira mensagem
         // (ou a pasta não foi confiada), "--resume" dá "No conversation found" — aí começa de novo
         bool resume = Info.Started && HasConversation();
-        if (Info.Started && !resume) { Info.SessionId = Guid.NewGuid().ToString(); TranscriptPath = null; }
+        if (Info.Started && !resume) { Info.SessionId = Guid.NewGuid().ToString(); TranscriptPath = null; Info.Transcript = null; }
         string? oldCwd = Info.Cwd is { } c && Directory.Exists(c) ? c : null;
         string cwd = (resume || Info.Started) && oldCwd is not null ? oldCwd : Project.Folder;
 
@@ -109,28 +122,46 @@ internal sealed class AgentSession
         Term = term;
         Info.Started = true;
         SetState(AgentState.Starting, "iniciando");
-        term.TermReady += (_, _) => Watch(term);
+        _ready = false;
+        term.TermReady += (_, _) => Post(() => Watch(term));
         // sem SessionStart em alguns segundos: quase sempre é a pergunta "confia nesta pasta?"
-        Task.Delay(6000).ContinueWith(_ =>
+        Task.Delay(6000).ContinueWith(_ => Post(() =>
         {
             if (Term == term && State == AgentState.Starting)
                 SetState(AgentState.NeedsYou, "confirme no terminal (confiar na pasta?)");
-        });
+        }));
         return (term, cmd, cwd);
+    }
+
+    private bool _ready;
+    private Process? _proc;
+
+    /// <summary>
+    /// O bloco criou o controle do terminal (o processo nasce agora). Se o terminal não avisar que
+    /// abriu em 30 s, o início falhou: solta a vaga em vez de ficar "iniciando" para sempre.
+    /// </summary>
+    public void TerminalCreated(TermPTY term)
+    {
+        Task.Delay(30_000).ContinueWith(_ => Post(() =>
+        {
+            if (Term == term && !_ready) Failed(term, "o terminal não abriu (tente Retomar)");
+        }));
     }
 
     /// <summary>Acompanha o processo para saber quando ele fecha.</summary>
     private void Watch(TermPTY term)
     {
-        Process? proc = null;
+        if (Term != term) { try { term.Process?.Kill(true); } catch { } return; } // chegou atrasado: já demos como falho
+        _ready = true;
         try
         {
             if (term.Process is EasyWindowsTerminalControl.Internals.ProcessFactory.WrappedProcess wp)
             {
                 Pid = wp.Pid;
-                proc = Process.GetProcessById(wp.Pid);
+                var proc = Process.GetProcessById(wp.Pid);
+                _proc = proc;
                 proc.EnableRaisingEvents = true;
-                proc.Exited += (_, _) => Gone(term);
+                proc.Exited += (_, _) => Post(() => Gone(term));
                 if (proc.HasExited) Gone(term);
                 return;
             }
@@ -144,6 +175,8 @@ internal sealed class AgentSession
         if (Term != term) return;
         Term = null;
         Pid = 0;
+        try { _proc?.Dispose(); } catch { }
+        _proc = null;
         SetState(AgentState.Stopped, "parado");
         Exited?.Invoke(this);
     }
@@ -153,8 +186,25 @@ internal sealed class AgentSession
     {
         if (Term != term) return;
         Term = null;
+        Pid = 0;
+        try { term.Process?.Kill(true); } catch { }
         SetState(AgentState.Stopped, why);
         Exited?.Invoke(this);
+    }
+
+    /// <summary>
+    /// Fecha o pseudoconsole depois que o Claude saiu. Sem isso o conhost.exe dele e os pipes ficam
+    /// vivos até o Hub fechar (a biblioteca só fecha quando o processo ainda existe, e aí lança erro).
+    /// </summary>
+    public static void ReleaseTerm(TermPTY? term)
+    {
+        if (term is null) return;
+        try
+        {
+            var f = typeof(TermPTY).GetField("TheConsole", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            (f?.GetValue(term) as IDisposable)?.Dispose();
+        }
+        catch { }
     }
 
     /// <summary>Fecha o Claude (mata a árvore do processo) e solta o terminal.</summary>
@@ -187,7 +237,7 @@ internal sealed class AgentSession
     public void OnHook(JsonObject e)
     {
         string ev = e["hook_event_name"]?.GetValue<string>() ?? "";
-        if (e["transcript_path"]?.GetValue<string>() is { Length: > 0 } tp) TranscriptPath = tp;
+        if (e["transcript_path"] is JsonValue tv && tv.TryGetValue<string>(out var tp) && tp.Length > 0) { TranscriptPath = tp; Info.Transcript = tp; }
         if (e["cwd"]?.GetValue<string>() is { Length: > 0 } cwd && ev == "SessionStart") Info.Cwd = cwd;
 
         switch (ev)
@@ -203,13 +253,13 @@ internal sealed class AgentSession
                     Todos = todos.OfType<JsonObject>()
                         .Select(t => (t["content"]?.GetValue<string>() ?? "", t["status"]?.GetValue<string>() ?? "pending"))
                         .Where(t => t.Item1.Length > 0).ToList();
-                ReadUsage();
+                QueueUsage();
                 SetState(AgentState.Working, ToolText(e));
                 break;
             case "Stop":
-                ReadUsage();
+                QueueUsage();
                 // a última resposta às vezes ainda não foi gravada no histórico: lê de novo daqui a pouco
-                Task.Delay(1500).ContinueWith(_ => { ReadUsage(); Changed?.Invoke(this); });
+                Task.Delay(1500).ContinueWith(_ => Post(QueueUsage));
                 SetState(AgentState.Done, "terminou a resposta");
                 if (e["last_assistant_message"]?.GetValue<string>() is { Length: > 0 } last) _lastMessage = last;
                 else _lastMessage = null;
@@ -267,51 +317,89 @@ internal sealed class AgentSession
     private long _usageOffset;
     private string? _usagePath;
     private readonly Dictionary<string, long> _perMessage = new();
+    private bool _usageBusy, _usageAgain;
 
     /// <summary>
-    /// Lê só o trecho novo do histórico e soma o "usage" de cada resposta (a mesma resposta aparece
-    /// em várias linhas com o mesmo id: vale a última). Barato: guarda até onde já leu.
+    /// Pede uma leitura do consumo em segundo plano (o histórico pode ter dezenas de MB e a tela não
+    /// pode travar). Pedidos que chegam durante uma leitura viram uma leitura só, logo depois.
+    /// Chamado só na thread da interface.
     /// </summary>
-    private void ReadUsage()
+    private void QueueUsage()
     {
-        lock (_perMessage) ReadUsageLocked();
+        if (_usageBusy) { _usageAgain = true; return; }
+        string? path = TranscriptPath;
+        if (path is null) return;
+        _usageBusy = true;
+        Task.Run(() => ReadUsage(path)).ContinueWith(t => Post(() =>
+        {
+            _usageBusy = false;
+            if (t.Status == TaskStatus.RanToCompletion && t.Result is { } u)
+            {
+                (Tokens, ContextTokens) = (u.tokens, u.context);
+                if (u.model is not null) ModelUsed = u.model;
+                Changed?.Invoke(this);
+            }
+            if (_usageAgain) { _usageAgain = false; QueueUsage(); }
+        }));
     }
 
-    private void ReadUsageLocked()
+    /// <summary>
+    /// Lê só o trecho novo do histórico, em blocos de 1 MB, e soma o "usage" de cada resposta (a mesma
+    /// resposta aparece em várias linhas com o mesmo id: vale a última). Guarda até onde já leu.
+    /// Roda fora da thread da interface; devolve null se nada mudou.
+    /// </summary>
+    private (long tokens, long context, string? model)? ReadUsage(string path)
     {
-        string? path = TranscriptPath;
-        if (path is null || !File.Exists(path)) return;
-        if (path != _usagePath) { _usagePath = path; _usageOffset = 0; _perMessage.Clear(); }
-        try
+        lock (_perMessage)
         {
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if (fs.Length < _usageOffset) { _usageOffset = 0; _perMessage.Clear(); }
-            fs.Seek(_usageOffset, SeekOrigin.Begin);
-            var buf = new byte[fs.Length - _usageOffset];
-            int read = 0;
-            while (read < buf.Length) { int n = fs.Read(buf, read, buf.Length - read); if (n <= 0) break; read += n; }
-            int end = read == 0 ? -1 : Array.LastIndexOf(buf, (byte)'\n', read - 1);
-            if (end < 0) return; // linha ainda pela metade
-            _usageOffset += end + 1;
-            foreach (var line in Encoding.UTF8.GetString(buf, 0, end).Split('\n'))
+            try
             {
-                if (!line.Contains("\"usage\"")) continue;
-                try
+                if (!File.Exists(path)) return null;
+                if (path != _usagePath) { _usagePath = path; _usageOffset = 0; _perMessage.Clear(); }
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                if (fs.Length < _usageOffset) { _usageOffset = 0; _perMessage.Clear(); }
+                if (fs.Length == _usageOffset) return null;
+                fs.Seek(_usageOffset, SeekOrigin.Begin);
+                long context = -1;
+                string? model = null;
+                var pending = new MemoryStream(); // linha que ficou pela metade no fim do bloco
+                var buf = new byte[1024 * 1024];
+                int n;
+                while ((n = fs.Read(buf, 0, buf.Length)) > 0)
                 {
-                    using var doc = JsonDocument.Parse(line);
-                    if (!doc.RootElement.TryGetProperty("message", out var msg) || !msg.TryGetProperty("usage", out var u)) continue;
-                    long N(string k) => u.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : 0;
-                    long input = N("input_tokens"), output = N("output_tokens"), write = N("cache_creation_input_tokens"), cached = N("cache_read_input_tokens");
-                    string id = msg.TryGetProperty("id", out var idv) ? idv.GetString() ?? line.GetHashCode().ToString() : line.GetHashCode().ToString();
-                    _perMessage[id] = input + output + write;
-                    ContextTokens = input + write + cached + output;
-                    if (msg.TryGetProperty("model", out var m) && m.GetString() is { Length: > 0 } ms && !ms.StartsWith('<')) ModelUsed = ms;
+                    int start = 0;
+                    for (int i = Array.IndexOf(buf, (byte)'\n', 0, n); i >= 0; i = i + 1 < n ? Array.IndexOf(buf, (byte)'\n', i + 1, n - i - 1) : -1)
+                    {
+                        string line;
+                        _usageOffset += pending.Length + (i - start) + 1; // em bytes: só linhas completas
+                        if (pending.Length > 0)
+                        {
+                            pending.Write(buf, start, i - start);
+                            line = Encoding.UTF8.GetString(pending.GetBuffer(), 0, (int)pending.Length);
+                            pending.SetLength(0);
+                        }
+                        else line = Encoding.UTF8.GetString(buf, start, i - start);
+                        start = i + 1;
+                        if (!line.Contains("\"usage\"")) continue;
+                        try
+                        {
+                            using var doc = JsonDocument.Parse(line);
+                            if (!doc.RootElement.TryGetProperty("message", out var msg) || !msg.TryGetProperty("usage", out var u)) continue;
+                            long N(string k) => u.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : 0;
+                            long input = N("input_tokens"), output = N("output_tokens"), write = N("cache_creation_input_tokens"), cached = N("cache_read_input_tokens");
+                            string id = msg.TryGetProperty("id", out var idv) ? idv.GetString() ?? line.GetHashCode().ToString() : line.GetHashCode().ToString();
+                            _perMessage[id] = input + output + write;
+                            context = input + write + cached + output;
+                            if (msg.TryGetProperty("model", out var m) && m.GetString() is { Length: > 0 } ms && !ms.StartsWith('<')) model = ms;
+                        }
+                        catch { }
+                    }
+                    if (start < n) pending.Write(buf, start, n - start);
                 }
-                catch { }
+                return (_perMessage.Values.Sum(), context >= 0 ? context : ContextTokens, model);
             }
-            Tokens = _perMessage.Values.Sum();
+            catch { return null; }
         }
-        catch { }
     }
 
     // ---------------- resultado ----------------
@@ -396,6 +484,14 @@ internal sealed class AgentSession
         try
         {
             if (!Directory.Exists(root)) return null;
+            // o Claude Code guarda em projects\<pasta com tudo que não é letra/número trocado por "-">
+            foreach (var dir in new[] { Info.Cwd, Project.Folder })
+            {
+                if (string.IsNullOrEmpty(dir)) continue;
+                string name = new string(dir.Select(ch => char.IsAsciiLetterOrDigit(ch) ? ch : '-').ToArray());
+                string guess = Path.Combine(root, name, Info.SessionId + ".jsonl");
+                if (File.Exists(guess)) return guess;
+            }
             return Directory.EnumerateFiles(root, Info.SessionId + ".jsonl", SearchOption.AllDirectories).FirstOrDefault();
         }
         catch { return null; }

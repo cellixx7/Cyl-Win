@@ -182,14 +182,20 @@ internal sealed class TerminalTile : Border
             FontSizeWhenSettingTheme = s.FontSize,
             Theme = Theme(),
             IsCursorVisible = true,
+            // já é o padrão (conferido na 1.0.38), mas explícito: com true a biblioteca guarda toda a saída num StringBuilder sem limite
+            LogConPTYOutput = false,
         };
         // o TermPTY é nosso: o controle inicia o processo nele quando carregar
         term.ConPTYTerm = p.term;
         _term = term;
+        _ptyTerm = p.term;
         _body.Children.Clear();
         _body.Children.Add(term);
         Session.Exited += OnExited;
+        Session.TerminalCreated(p.term);
     }
+
+    private EasyWindowsTerminalControl.TermPTY? _ptyTerm;
 
     private void OnExited(AgentSession s)
     {
@@ -202,6 +208,9 @@ internal sealed class TerminalTile : Border
                 _body.Children.Clear();
                 _term = null;
             }
+            // solta o conhost.exe e os pipes do pseudoconsole (senão ficam vivos até o Hub fechar)
+            AgentSession.ReleaseTerm(_ptyTerm);
+            _ptyTerm = null;
             ShowStopped();
             Native.TrimMemory();
         });

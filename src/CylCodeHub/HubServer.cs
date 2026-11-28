@@ -52,91 +52,127 @@ internal sealed class HubServer
         }
     }
 
+    private const int MaxBody = 8 * 1024 * 1024;
+    /// <summary>Conexão parada (keep-alive sem pedido novo, ou pedido pela metade) é fechada depois disso.</summary>
+    private static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(30);
+
     private async Task Handle(TcpClient client)
     {
         using (client)
         {
             try
             {
-                var stream = client.GetStream();
+                var conn = new Conn(client.GetStream());
                 while (true)
                 {
-                    var req = await ReadRequest(stream);
+                    using var cts = new CancellationTokenSource(IdleTimeout);
+                    conn.Token = cts.Token;
+                    var req = await ReadRequest(conn);
                     if (req is null) return;
+                    if (req.Value.rejected) { await Write(conn.Stream, 404, null); return; }
                     var (status, body) = await Route(req.Value.method, req.Value.path, req.Value.body);
-                    await Write(stream, status, body);
+                    await Write(conn.Stream, status, body);
                 }
             }
             catch { }
         }
     }
 
-    private static async Task<(string method, string path, string body)?> ReadRequest(NetworkStream stream)
+    /// <summary>Leitura com buffer (antes era um byte por chamada) e com prazo.</summary>
+    private sealed class Conn(NetworkStream stream)
     {
-        var head = new List<byte>(1024);
-        var one = new byte[1];
+        public NetworkStream Stream { get; } = stream;
+        public CancellationToken Token;
+        private readonly byte[] _buf = new byte[8192];
+        private int _pos, _len;
+
+        private async Task<bool> Fill()
+        {
+            _pos = 0;
+            _len = await Stream.ReadAsync(_buf, Token);
+            return _len > 0;
+        }
+
+        /// <summary>Uma linha até o \n (sem o \r\n), ou null se a conexão fechou ou passou do limite.</summary>
+        public async Task<string?> ReadLine(int max)
+        {
+            var line = new MemoryStream();
+            while (true)
+            {
+                if (_pos >= _len && !await Fill()) return null;
+                int i = Array.IndexOf(_buf, (byte)'\n', _pos, _len - _pos);
+                int end = i < 0 ? _len : i;
+                line.Write(_buf, _pos, end - _pos);
+                _pos = i < 0 ? _len : i + 1;
+                if (line.Length > max) return null;
+                if (i >= 0)
+                {
+                    var s = Encoding.ASCII.GetString(line.GetBuffer(), 0, (int)line.Length);
+                    return s.EndsWith('\r') ? s[..^1] : s;
+                }
+            }
+        }
+
+        public async Task<bool> ReadExactly(byte[] dest, int offset, int count)
+        {
+            while (count > 0)
+            {
+                if (_pos >= _len && !await Fill()) return false;
+                int n = Math.Min(count, _len - _pos);
+                Buffer.BlockCopy(_buf, _pos, dest, offset, n);
+                _pos += n; offset += n; count -= n;
+            }
+            return true;
+        }
+    }
+
+    private async Task<(string method, string path, string body, bool rejected)?> ReadRequest(Conn conn)
+    {
+        string? request = await conn.ReadLine(8 * 1024);
+        if (request is null) return null;
+        var first = request.Split(' ');
+        if (first.Length < 2) return null;
+        int length = 0, headBytes = 0;
+        bool chunked = false;
         while (true) // cabeçalho até a linha em branco
         {
-            int n = await stream.ReadAsync(one);
-            if (n == 0) return null;
-            head.Add(one[0]);
-            int c = head.Count;
-            if (c >= 4 && head[c - 4] == '\r' && head[c - 3] == '\n' && head[c - 2] == '\r' && head[c - 1] == '\n') break;
-            if (c > 32 * 1024) return null;
-        }
-        var lines = Encoding.ASCII.GetString(head.ToArray()).Split("\r\n");
-        var first = lines[0].Split(' ');
-        if (first.Length < 2) return null;
-        int length = 0;
-        bool chunked = false;
-        foreach (var l in lines.Skip(1))
-        {
+            string? l = await conn.ReadLine(8 * 1024);
+            if (l is null) return null;
+            if (l.Length == 0) break;
+            if ((headBytes += l.Length) > 32 * 1024) return null;
             int i = l.IndexOf(':');
             if (i < 0) continue;
             string k = l[..i].Trim(), v = l[(i + 1)..].Trim();
             if (k.Equals("Content-Length", StringComparison.OrdinalIgnoreCase)) int.TryParse(v, out length);
             if (k.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase) && v.Contains("chunked", StringComparison.OrdinalIgnoreCase)) chunked = true;
         }
-        byte[] body;
-        if (chunked) body = await ReadChunked(stream);
+        // sem o segredo no caminho: recusa antes de ler (e guardar na memória) o corpo
+        if (!first[1].TrimStart('/').StartsWith(Token + "/", StringComparison.Ordinal) && first[1].Trim('/') != Token)
+            return (first[0], first[1], "", true);
+        byte[]? body;
+        if (chunked) body = await ReadChunked(conn);
         else
         {
-            if (length > 8 * 1024 * 1024) return null;
+            if (length < 0 || length > MaxBody) return null;
             body = new byte[length];
-            int read = 0;
-            while (read < length)
-            {
-                int n = await stream.ReadAsync(body.AsMemory(read));
-                if (n == 0) return null;
-                read += n;
-            }
+            if (!await conn.ReadExactly(body, 0, length)) return null;
         }
-        return (first[0], first[1], Encoding.UTF8.GetString(body));
+        if (body is null) return null;
+        return (first[0], first[1], Encoding.UTF8.GetString(body), false);
     }
 
-    private static async Task<byte[]> ReadChunked(NetworkStream stream)
+    private static async Task<byte[]?> ReadChunked(Conn conn)
     {
         var ms = new MemoryStream();
-        var one = new byte[1];
         while (true)
         {
-            var line = new StringBuilder();
-            while (true)
-            {
-                if (await stream.ReadAsync(one) == 0) return ms.ToArray();
-                if (one[0] == (byte)'\n') break;
-                if (one[0] != (byte)'\r') line.Append((char)one[0]);
-            }
-            int size = Convert.ToInt32(line.ToString().Split(';')[0].Trim(), 16);
-            var buf = new byte[size + 2];
-            int read = 0;
-            while (read < buf.Length)
-            {
-                int n = await stream.ReadAsync(buf.AsMemory(read));
-                if (n == 0) return ms.ToArray();
-                read += n;
-            }
-            if (size == 0) return ms.ToArray();
+            string? line = await conn.ReadLine(1024);
+            if (line is null) return null;
+            if (!int.TryParse(line.Split(';')[0].Trim(), System.Globalization.NumberStyles.HexNumber, null, out int size) || size < 0) return null;
+            if (ms.Length + size > MaxBody) return null; // limite também no total, não só por pedaço
+            var buf = new byte[size + 2]; // o pedaço e o \r\n do fim dele
+            if (!await conn.ReadExactly(buf, 0, buf.Length)) return null;
+            if (size == 0) return ms.ToArray(); // (sem trailers: o curl não manda)
             ms.Write(buf, 0, size);
         }
     }

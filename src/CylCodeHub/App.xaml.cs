@@ -36,16 +36,20 @@ public partial class App : Application
 
         // o controle do terminal manda o aviso de foco (ESC[I / ESC[O) para o processo mesmo quando o
         // Claude já fechou; a biblioteca lança "There is no writer attached" e derrubava o Hub inteiro
+        // os outros erros na tela também não derrubam o Hub (fechar mataria todos os Claudes abertos):
+        // ficam registrados em run\erros.log com a pilha. Só os que não têm conserto deixam cair.
         DispatcherUnhandledException += (_, ev) =>
         {
-            if (ev.Exception is InvalidOperationException ex && ex.Source == "EasyWindowsTerminalControl" ||
-                ev.Exception.StackTrace?.Contains("EasyWindowsTerminalControl.TermPTY") == true)
-            {
-                ev.Handled = true;
-                try { Directory.CreateDirectory(Config.RunDir); File.AppendAllText(Path.Combine(Config.RunDir, "erros-ignorados.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {ev.Exception.Message}\n"); } catch { }
-            }
+            bool terminal = ev.Exception is InvalidOperationException ex && ex.Source == "EasyWindowsTerminalControl" ||
+                            ev.Exception.StackTrace?.Contains("EasyWindowsTerminalControl.TermPTY") == true;
+            bool fatal = ev.Exception is OutOfMemoryException or StackOverflowException or AccessViolationException;
+            LogError(terminal ? "ignorado (terminal)" : fatal ? "fatal (tela)" : "tela", ev.Exception, brief: terminal);
+            if (!fatal) ev.Handled = true;
         };
+        AppDomain.CurrentDomain.UnhandledException += (_, ev) => LogError("fatal (thread)", ev.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, ev) => { LogError("tarefa", ev.Exception); ev.SetObserved(); };
 
+        if (TestArgs is not null) Config.UseDir(Path.Combine(Path.GetTempPath(), "CylCodeHub-autoteste"));
         _single = new Mutex(true, "CylCodeHub.Unico", out bool first);
         Config.Load();
         if (!first && TestArgs is null) // o autoteste roda à parte, mesmo com o Hub aberto
@@ -68,6 +72,19 @@ public partial class App : Application
             string url = $"http://127.0.0.1:{hub!["port"]}/{hub["token"]}/open";
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
             http.PostAsync(url, new StringContent(folder ?? "", Encoding.UTF8)).Wait(3000);
+        }
+        catch { }
+    }
+
+    /// <summary>Grava um erro em run\erros.log (o "brief" é só a mensagem, para os do terminal, que são muitos).</summary>
+    public static void LogError(string kind, Exception? ex, bool brief = false)
+    {
+        try
+        {
+            Directory.CreateDirectory(Config.RunDir);
+            string file = Path.Combine(Config.RunDir, "erros.log");
+            if (File.Exists(file) && new FileInfo(file).Length > 2 * 1024 * 1024) File.Move(file, file + ".antigo", true);
+            File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{kind}] {(brief ? ex?.Message : ex?.ToString())}\n");
         }
         catch { }
     }
