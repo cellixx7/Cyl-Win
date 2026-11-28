@@ -33,14 +33,7 @@ public partial class TopBar
 
     private void SetupClaude()
     {
-        // ícone do próprio app Claude (16 px); sem ele fica o asterisco laranja
-        var exe = ClaudeCode.DesktopExe();
-        if (exe is not null && Native.SmallIcon(exe) is { } img)
-        {
-            ClaudeIcon.Source = img;
-            ClaudeIcon.Visibility = Visibility.Visible;
-            ClaudeGlyph.Visibility = Visibility.Collapsed;
-        }
+        // o Claude fica sempre com o asterisco vetorial (cor Claude), igual ao resto dos ícones
     }
 
     private void ClaudeButton_Click(object sender, RoutedEventArgs e) => ClaudeCode.FocusOrOpenApp();
@@ -116,7 +109,7 @@ public partial class TopBar
         // cabeçalho
         var head = new DockPanel();
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
-        titleRow.Children.Add(new TextBlock { Style = (Style)FindResource("Icon"), Text = "\uE756", FontSize = 15, Foreground = Brush("AccentSoft"), Margin = new Thickness(0, 0, 8, 0) });
+        titleRow.Children.Add(new LineIcon { Data = LineIcon.Geometry("Terminal"), Size = 16, Foreground = Brush("AccentSoft"), Margin = new Thickness(0, 0, 8, 0) });
         titleRow.Children.Add(new TextBlock { Text = "Claude Code", FontWeight = FontWeights.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
         head.Children.Add(titleRow);
         root.Children.Add(head);
@@ -146,7 +139,7 @@ public partial class TopBar
             FillCodeList();
         };
         _codeSearch.PreviewKeyDown += CodeSearch_KeyDown;
-        var searchIcon = new TextBlock { Style = (Style)FindResource("Icon"), Text = "\uE721", FontSize = 12, Foreground = soft, Margin = new Thickness(0, 0, 8, 0) };
+        var searchIcon = new LineIcon { Data = LineIcon.Geometry("Search"), Size = 14, Foreground = soft, Margin = new Thickness(0, 0, 8, 0) };
         var searchDock = new DockPanel();
         DockPanel.SetDock(searchIcon, Dock.Left);
         searchDock.Children.Add(searchIcon);
@@ -158,11 +151,11 @@ public partial class TopBar
         });
 
         // opções (ficam lembradas)
-        root.Children.Add(Segmented("CONVERSA", new[] { ("new", "Nova"), ("continue", "Continuar a última"), ("resume", "Retomar") },
+        root.Children.Add(Segmented("Conversa", new[] { ("new", "Nova"), ("continue", "Continuar a última"), ("resume", "Retomar") },
             () => Config.ClaudeStart, v => Config.ClaudeStart = v));
-        root.Children.Add(Segmented("MODELO", new[] { ("default", "Padrão"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku") },
+        root.Children.Add(Segmented("Modelo", new[] { ("default", "Padrão"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku") },
             () => Config.ClaudeModel, v => Config.ClaudeModel = v));
-        root.Children.Add(Segmented("PERMISSÃO", new[] { ("default", "Normal"), ("acceptEdits", "Aceitar edições"), ("plan", "Plano") },
+        root.Children.Add(Segmented("Permissões", new[] { ("default", "Normal"), ("acceptEdits", "Aceitar edições"), ("plan", "Plano") },
             () => Config.ClaudePermission, v => Config.ClaudePermission = v));
 
         // lista de pastas
@@ -177,7 +170,7 @@ public partial class TopBar
 
         // rodapé: outra pasta / abrir
         var foot = new DockPanel { Margin = new Thickness(0, 10, 0, 0), LastChildFill = false };
-        var other = SmallAction("\uE8DA", "Outra pasta…", PickCodeFolder);
+        var other = SmallAction("Folder", "Outra pasta…", PickCodeFolder);
         DockPanel.SetDock(other, Dock.Left);
         foot.Children.Add(other);
         _codeOpen = new Button
@@ -248,8 +241,8 @@ public partial class TopBar
                 _codeList.Children.Add(FolderRow(f));
             }
         }
-        Section("FAVORITAS", Config.ClaudeFavorites.Where(System.IO.Directory.Exists));
-        Section("RECENTES", ClaudeCode.RecentFolders());
+        Section("Favoritas", Config.ClaudeFavorites.Where(System.IO.Directory.Exists));
+        Section("Recentes", ClaudeCode.RecentFolders());
         Section(Config.ClaudeCodeRoot.ToUpperInvariant(), ClaudeCode.RootFolders());
 
         if (_codeRows.Count == 0)
@@ -261,7 +254,7 @@ public partial class TopBar
     private Border FolderRow(string folder)
     {
         var dock = new DockPanel();
-        var icon = new TextBlock { Style = (Style)FindResource("Icon"), Text = "\uE8B7", FontSize = 14, Foreground = Brush("AccentSoft"), Margin = new Thickness(0, 0, 10, 0) };
+        var icon = new LineIcon { Data = LineIcon.Geometry("Folder"), Size = 16, Foreground = Brush("AccentSoft"), Margin = new Thickness(0, 0, 10, 0) };
         DockPanel.SetDock(icon, Dock.Left);
         dock.Children.Add(icon);
 
@@ -269,7 +262,7 @@ public partial class TopBar
         var star = new Button
         {
             Style = (Style)FindResource("SmallButton"), ToolTip = fav ? "Tirar dos favoritos" : "Favoritar",
-            Content = new TextBlock { Style = (Style)FindResource("Icon"), FontSize = 12, Text = fav ? "\uE735" : "\uE734", Foreground = fav ? Brush("Warm") : Brush("InkSoft") },
+            Content = new LineIcon { Data = LineIcon.Geometry("Star"), Size = 14, Filled = fav, Foreground = fav ? Brush("Accent") : Brush("TextSoft") },
         };
         star.Click += (_, _) => { ClaudeCode.ToggleFavorite(folder); FillCodeList(); };
         DockPanel.SetDock(star, Dock.Right);
@@ -282,7 +275,7 @@ public partial class TopBar
 
         var row = new Border
         {
-            Child = dock, Background = Brushes.Transparent, CornerRadius = new CornerRadius(8),
+            Child = dock, Background = Brushes.Transparent, CornerRadius = new CornerRadius(Theme.RadiusItem),
             Padding = new Thickness(8, 4, 4, 4), Margin = new Thickness(-8, 1, -8, 1), Cursor = Cursors.Hand,
         };
         row.MouseEnter += (_, _) => { if (!ClaudeCode.Same(_codeSelected ?? "", folder)) row.Background = Brush("Hover"); };
@@ -332,8 +325,8 @@ public partial class TopBar
         if (_codeSessions is null) return;
         _codeSessions.Children.Clear();
         var sessions = ClaudeCode.Sessions();
-        _codeSessions.Children.Add(WeatherSep());
-        _codeSessions.Children.Add(Caption("SESSÕES ABERTAS"));
+        _codeSessions.Children.Add(Divider());
+        _codeSessions.Children.Add(Section("Sessões abertas"));
         if (sessions.Count == 0)
         {
             _codeSessions.Children.Add(new TextBlock { Text = "Nenhum Claude Code aberto num terminal.", Foreground = Brush("InkSoft"), FontSize = 12, Margin = new Thickness(0, 4, 0, 0) });
@@ -344,7 +337,7 @@ public partial class TopBar
             string name = s.Folder.Length > 0 ? ClaudeCode.Name(s.Folder) : "Claude Code";
             string title = string.IsNullOrWhiteSpace(s.Title) ? name : s.Title;
             var session = s;
-            _codeSessions.Children.Add(Row("\uE756", title, s.Folder.Length > 0 ? s.Folder : "pasta desconhecida", () =>
+            _codeSessions.Children.Add(Row("Terminal", title, s.Folder.Length > 0 ? s.Folder : "pasta desconhecida", () =>
             {
                 CloseCode();
                 ClaudeCode.FocusWindow(session.Window);
@@ -376,7 +369,7 @@ public partial class TopBar
     private Border Row(string glyph, string text, string detail, Action click)
     {
         var dock = new DockPanel();
-        var icon = new TextBlock { Style = (Style)FindResource("Icon"), Text = glyph, FontSize = 14, Foreground = Brush("AccentSoft"), Margin = new Thickness(0, 0, 10, 0) };
+        var icon = new LineIcon { Data = LineIcon.Geometry(glyph), Size = 16, Foreground = Brush("AccentSoft"), Margin = new Thickness(0, 0, 10, 0) };
         DockPanel.SetDock(icon, Dock.Left);
         dock.Children.Add(icon);
         var texts = new StackPanel();
@@ -386,7 +379,7 @@ public partial class TopBar
 
         var b = new Border
         {
-            Child = dock, Background = Brushes.Transparent, CornerRadius = new CornerRadius(8),
+            Child = dock, Background = Brushes.Transparent, CornerRadius = new CornerRadius(Theme.RadiusItem),
             Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(-8, 1, -8, 1), Cursor = Cursors.Hand,
         };
         b.MouseEnter += (_, _) => b.Background = Brush("Hover");
@@ -399,7 +392,7 @@ public partial class TopBar
     private Button SmallAction(string glyph, string text, Action click)
     {
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
-        sp.Children.Add(new TextBlock { Style = (Style)FindResource("Icon"), Text = glyph, FontSize = 12, Margin = new Thickness(0, 0, 6, 0) });
+        sp.Children.Add(new LineIcon { Data = LineIcon.Geometry(glyph), Size = 14, Margin = new Thickness(0, 0, 6, 0) });
         sp.Children.Add(new TextBlock { Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         var b = new Button { Style = (Style)FindResource("SmallButton"), Content = sp, Padding = new Thickness(8, 0, 8, 0), Height = 30 };
         b.Click += (_, _) => click();

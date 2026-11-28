@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -119,7 +119,7 @@ public partial class TopBar
             Padding = new Thickness(0),
         };
         if (img.Source is null)
-            b.Content = new TextBlock { Style = (Style)FindResource("Icon"), FontSize = 12, Text = "" };
+            b.Content = LineIcon.Of("Grid", 15);
 
         b.Click += (_, _) => TrayIcons.Click(Current(icon), right: false);
         b.MouseDoubleClick += (_, _) => TrayIcons.Click(Current(icon), right: false, doubleClick: true);

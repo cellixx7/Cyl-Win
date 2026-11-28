@@ -65,6 +65,13 @@
   <StreamGeometry x:Key="I.Window">M5 3 H19 A2 2 0 0 1 21 5 V19 A2 2 0 0 1 19 21 H5 A2 2 0 0 1 3 19 V5 A2 2 0 0 1 5 3 Z M3 9 H21</StreamGeometry>
   <StreamGeometry x:Key="I.EyeOff">M3 3 L21 21 M10.58 10.58 A2 2 0 0 0 13.42 13.42 M9.88 5.09 A10.94 10.94 0 0 1 12 5 C19 5 22 12 22 12 A13.16 13.16 0 0 1 19.68 15.12 M6.61 6.61 A13.53 13.53 0 0 0 2 12 C2 12 5 19 12 19 A9.74 9.74 0 0 0 17.39 17.39</StreamGeometry>
   <StreamGeometry x:Key="I.Refresh">M3 12 A9 9 0 0 1 18.36 5.64 L21 8 M21 3 V8 H16 M21 12 A9 9 0 0 1 5.64 18.36 L3 16 M8 16 H3 V21</StreamGeometry>
+  <StreamGeometry x:Key="I.Wifi">M12 20 H12.01 M2 8.82 A15 15 0 0 1 22 8.82 M5 12.86 A10 10 0 0 1 19 12.86 M8.5 16.43 A5 5 0 0 1 15.5 16.43</StreamGeometry>
+  <StreamGeometry x:Key="I.Globe">M2 12 A10 10 0 1 0 22 12 A10 10 0 1 0 2 12 M2 12 H22 M12 2 A15.3 15.3 0 0 1 16 12 A15.3 15.3 0 0 1 12 22 A15.3 15.3 0 0 1 8 12 A15.3 15.3 0 0 1 12 2 Z</StreamGeometry>
+  <StreamGeometry x:Key="I.Star">M12 2 L15.09 8.26 L22 9.27 L17 14.14 L18.18 21.02 L12 17.77 L5.82 21.02 L7 14.14 L2 9.27 L8.91 8.26 Z</StreamGeometry>
+  <StreamGeometry x:Key="I.MoveH">M18 8 L22 12 L18 16 M6 8 L2 12 L6 16 M2 12 H22</StreamGeometry>
+  <StreamGeometry x:Key="I.Desktop">M3 4 H21 V16 H3 Z M3 12 H21 M8 20 H16 M12 16 V20</StreamGeometry>
+  <StreamGeometry x:Key="I.Square">M5 3 H19 A2 2 0 0 1 21 5 V19 A2 2 0 0 1 19 21 H5 A2 2 0 0 1 3 19 V5 A2 2 0 0 1 5 3 Z</StreamGeometry>
+  <StreamGeometry x:Key="I.CheckSquare">M5 3 H19 A2 2 0 0 1 21 5 V19 A2 2 0 0 1 19 21 H5 A2 2 0 0 1 3 19 V5 A2 2 0 0 1 5 3 Z M8 12 L11 15 L16 9</StreamGeometry>
   <!-- o asterisco do Claude (8 raios) -->
   <StreamGeometry x:Key="I.ClaudeStar">M12 3 V21 M3 12 H21 M5.64 5.64 L18.36 18.36 M18.36 5.64 L5.64 18.36</StreamGeometry>
 </ResourceDictionary>

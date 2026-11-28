@@ -22,7 +22,8 @@ namespace CylWin;
 /// </summary>
 internal sealed class TaskDock : Window
 {
-    private const double DockHeight = 50, Gap = 6, Slack = 30, HideDelayMs = 500, EdgeGrip = 6;
+    private const double DockHeight = 58, Gap = 6, Slack = 30, HideDelayMs = 500, EdgeGrip = 6;
+    private const double ItemSize = 44, IconSize = 26;
 
     private readonly TopBar _bar;
     private readonly Border _shell;
@@ -59,6 +60,7 @@ internal sealed class TaskDock : Window
         public required Button Button;
         public required Image Icon;
         public required Border Dot;
+        public required Border Plate;
         public AppWindows.Pin? Pin;
         public string Spec = "";
         public string Name = "";
@@ -79,19 +81,21 @@ internal sealed class TaskDock : Window
         Height = DockHeight;
         Width = 300;
         FontFamily = Theme.UiFont;
-        FontSize = 13;
-        Foreground = (Brush)FindResource("Ink");
+        FontSize = Theme.TextBody;
+        Foreground = Theme.Brush("Text");
 
-        // Iniciar: o logo de quatro quadrados, desenhado
-        var logo = new Path
+        // Iniciar: botão roxo com o texto (e os quatro quadradinhos em traço)
+        var startContent = new StackPanel { Orientation = Orientation.Horizontal };
+        startContent.Children.Add(LineIcon.Of("Grid", 15));
+        startContent.Children.Add(new TextBlock { Text = "Iniciar", FontWeight = FontWeights.SemiBold, Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        _start = new Button
         {
-            Data = Geometry.Parse("M0,0 H7 V7 H0 Z M8,0 H15 V7 H8 Z M0,8 H7 V15 H0 Z M8,8 H15 V15 H8 Z"),
-            Fill = (Brush)FindResource("Ink"), Width = 15, Height = 15, Stretch = Stretch.Uniform,
+            Style = (Style)FindResource("PlayButton"), Content = startContent, Width = double.NaN, Height = 40,
+            Padding = new Thickness(12, 0, 14, 0), ToolTip = "Abrir o menu Iniciar do Windows",
         };
-        _start = new Button { Style = (Style)FindResource("BarButton"), Content = logo, Height = 40, Width = 44, ToolTip = "Iniciar" };
         _start.Click += (_, _) => OpenStart();
 
-        var sep = new Border { Width = 1, Height = 24, Background = (Brush)FindResource("Edge"), Margin = new Thickness(4, 0, 4, 0) };
+        var sep = new Border { Width = 1, Height = 28, Background = Theme.Brush("Line"), Margin = new Thickness(8, 0, 6, 0) };
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -102,7 +106,7 @@ internal sealed class TaskDock : Window
         grid.Children.Add(sep);
         grid.Children.Add(_items);
 
-        _shell = new GlassBorder { Padding = new Thickness(5, 0, 9, 0), Child = grid };
+        _shell = new GlassBorder { Padding = new Thickness(9, 0, 9, 0), Child = grid };
         Content = _shell;
 
         _items.AllowDrop = true;
@@ -225,10 +229,15 @@ internal sealed class TaskDock : Window
             item.Windows = windows;
             bool running = windows.Count > 0;
             bool active = windows.Any(w => w.Handle == fg);
+            // ativo: placa 9% com borda 14% e traço roxo largo · aberto: traço curto branco 45% · fechado: ícone apagado
+            item.Plate.Background = active ? Theme.Brush("FillHover") : Brushes.Transparent;
+            item.Plate.BorderBrush = active ? Theme.Brush("LineStrong") : Brushes.Transparent;
             item.Dot.Visibility = running ? Visibility.Visible : Visibility.Hidden;
-            item.Dot.Width = active ? 16 : windows.Count > 1 ? 10 : 6;
-            item.Dot.Background = (Brush)FindResource(active ? "Accent" : "InkSoft");
-            item.Dot.Opacity = active ? 1 : 0.7;
+            item.Dot.Width = active ? 18 : windows.Count > 1 ? 10 : 6;
+            item.Dot.Background = Theme.Brush(active ? "Accent" : "Running");
+            item.Icon.Opacity = running ? 1 : 0.6;
+            string name = item.Name.Length > 0 ? item.Name : "App";
+            item.Button.ToolTip = running ? null : $"{name} · clique para abrir";
 
             int at = _items.Children.IndexOf(item.Button);
             if (at != i)
@@ -248,19 +257,24 @@ internal sealed class TaskDock : Window
 
     private Item NewItem(string key, string spec, string name)
     {
-        var icon = new Image { Width = 26, Height = 26, Source = spec.Length > 0 ? AppWindows.Icon(spec) : null };
+        var icon = new Image { Width = IconSize, Height = IconSize, Stretch = Stretch.Uniform, Source = spec.Length > 0 ? AppWindows.Icon(spec) : null };
         RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
-        var dot = new Border { Height = 3, Width = 6, CornerRadius = new CornerRadius(1.5), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1) };
-        var grid = new Grid { Width = 40, Height = 40 };
+        var dot = new Border { Height = 3, Width = 6, CornerRadius = new CornerRadius(1.5), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 2) };
+        var plate = new Border { CornerRadius = new CornerRadius(Theme.RadiusItem), BorderThickness = new Thickness(1) };
+        var grid = new Grid { Width = ItemSize, Height = ItemSize };
+        grid.Children.Add(plate);
         grid.Children.Add(icon);
         grid.Children.Add(dot);
-        var button = new Button { Style = (Style)FindResource("BarButton"), Content = grid, Height = 44, Width = 46, Padding = new Thickness(0) };
-        var item = new Item { Key = key, Button = button, Icon = icon, Dot = dot, Spec = spec, Name = name };
+        var button = new Button { Style = (Style)FindResource("BarButton"), Content = grid, Height = ItemSize, Width = ItemSize, Padding = new Thickness(0), Margin = new Thickness(2, 0, 2, 0) };
+        ToolTipService.SetPlacement(button, System.Windows.Controls.Primitives.PlacementMode.Top);
+        ToolTipService.SetInitialShowDelay(button, 250);
+        var item = new Item { Key = key, Button = button, Icon = icon, Dot = dot, Plate = plate, Spec = spec, Name = name };
 
         button.Click += (_, _) => ItemClick(item);
         button.PreviewMouseDown += (_, e) => { if (e.ChangedButton == MouseButton.Middle) { if (item.Spec.Length > 0) AppWindows.Launch(item.Spec); e.Handled = true; } };
         button.MouseRightButtonUp += (_, e) => { ShowMenu(item); e.Handled = true; };
-        _bar.HoverOpen(button, () => OpenPreview(item));
+        // mouse parado: a prévia das janelas (fechado, só a dica com o nome)
+        _bar.HoverOpen(button, () => { if (item.Windows.Count > 0) OpenPreview(item); });
 
         // arrastar um fixado muda a ordem
         button.PreviewMouseLeftButtonDown += (_, e) => item.DragStart = item.Pin is null ? null : e.GetPosition(this);
@@ -338,7 +352,7 @@ internal sealed class TaskDock : Window
         _menu = new ContextMenu { PlacementTarget = item.Button, Placement = System.Windows.Controls.Primitives.PlacementMode.Top, VerticalOffset = Theme.MenuPad - 8 };
         MenuItem Entry(string text, string glyph, Action click)
         {
-            var mi = new MenuItem { Header = text, Icon = new TextBlock { Style = (Style)FindResource("Icon"), FontSize = 14, Text = glyph } };
+            var mi = new MenuItem { Header = text, Icon = LineIcon.Of(glyph, 16) };
             mi.Click += (_, _) => click();
             return mi;
         }
@@ -347,18 +361,18 @@ internal sealed class TaskDock : Window
         {
             var win = w;
             var title = w.Title.Length > 60 ? w.Title[..57] + "…" : w.Title;
-            _menu.Items.Add(Entry(title, w.Minimized ? "" : "", () => AppWindows.Activate(win.Handle)));
+            _menu.Items.Add(Entry(title, w.Minimized ? "Minus" : "Window", () => AppWindows.Activate(win.Handle)));
         }
         if (item.Windows.Count > 0) _menu.Items.Add(new Separator());
 
         if (item.Spec.Length > 0)
-            _menu.Items.Add(Entry(item.Windows.Count > 0 ? "Abrir nova janela" : $"Abrir {item.Name}", "", () => AppWindows.Launch(item.Spec)));
+            _menu.Items.Add(Entry(item.Windows.Count > 0 ? "Abrir nova janela" : $"Abrir {item.Name}", "Plus", () => AppWindows.Launch(item.Spec)));
         if (item.Spec.Length > 0)
-            _menu.Items.Add(Entry(item.Pin is null ? "Fixar na dock" : "Desafixar da dock", item.Pin is null ? "" : "", () => TogglePin(item)));
+            _menu.Items.Add(Entry(item.Pin is null ? "Fixar na dock" : "Desafixar da dock", item.Pin is null ? "Pin" : "X", () => TogglePin(item)));
         if (item.Windows.Count == 1)
-            _menu.Items.Add(Entry("Fechar janela", "", () => AppWindows.Close(item.Windows[0].Handle)));
+            _menu.Items.Add(Entry("Fechar janela", "X", () => AppWindows.Close(item.Windows[0].Handle)));
         else if (item.Windows.Count > 1)
-            _menu.Items.Add(Entry($"Fechar todas as janelas ({item.Windows.Count})", "", () => { foreach (var w in item.Windows) AppWindows.Close(w.Handle); }));
+            _menu.Items.Add(Entry($"Fechar todas as janelas ({item.Windows.Count})", "X", () => { foreach (var w in item.Windows) AppWindows.Close(w.Handle); }));
 
         var menu = _menu;
         _menuOutside = new OutsideClick(p => TopBar.Inside(menu, p), () => menu.IsOpen = false);

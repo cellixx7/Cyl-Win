@@ -47,7 +47,7 @@ internal sealed class ThumbPreview : Window
             var x = new Button
             {
                 Style = (Style)FindResource("SmallButton"), Height = 22, MinWidth = 22, Padding = new Thickness(0), ToolTip = "Fechar janela",
-                Content = new TextBlock { Style = (Style)FindResource("Icon"), FontSize = 10, Text = "" },
+                Content = LineIcon.Of("X", 13),
             };
             x.Click += (_, e) => { close(win.Handle); e.Handled = true; };
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
@@ -79,10 +79,24 @@ internal sealed class ThumbPreview : Window
             row.Children.Add(card);
         }
 
+        // a dica clara no alto: "Navegador · 2 janelas abertas"
+        var tip = new Border
+        {
+            Background = (Brush)FindResource("TooltipBg"), CornerRadius = new CornerRadius(Theme.RadiusItem), Padding = new Thickness(8, 3, 8, 4),
+            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(3, 0, 3, 8),
+            Child = new TextBlock
+            {
+                Text = windows.Count switch { 0 => name, 1 => $"{name} · 1 janela aberta", var n => $"{name} · {n} janelas abertas" },
+                Foreground = (Brush)FindResource("TooltipText"), FontWeight = FontWeights.SemiBold, FontSize = Theme.TextSmall,
+            },
+        };
+        var stack = new StackPanel();
+        stack.Children.Add(tip);
+        stack.Children.Add(row);
         Content = new GlassBorder
         {
             Elevated = true,
-            Padding = windows.Count == 0 ? new Thickness(12, 8, 12, 8) : new Thickness(6, 8, 6, 8), Child = row,
+            Padding = new Thickness(6, 8, 6, 8), Child = stack,
         };
 
         SourceInitialized += (_, _) =>

@@ -45,6 +45,7 @@ internal static class Theme
             Set(res, "AccentSoft", Mix(a, Color("Text"), 0.4));
             Set(res, "AccentTint", WithA(a, 0x21 / 255.0));
             Set(res, "AccentFill", WithA(a, 0x21 / 255.0));
+            Set(res, "AccentLine", WithA(a, 0x73 / 255.0));
         }
     }
 

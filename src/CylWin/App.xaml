@@ -14,6 +14,8 @@
     <Style x:Key="BarButton" TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource TextLabel}"/>
       <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="FontFamily" Value="{StaticResource Font.Ui}"/>
       <Setter Property="FontSize" Value="{StaticResource T.Body}"/>
       <Setter Property="Height" Value="30"/>
@@ -26,7 +28,8 @@
           <ControlTemplate TargetType="Button">
             <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
               <Grid.RenderTransform><ScaleTransform x:Name="Press"/></Grid.RenderTransform>
-              <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="{StaticResource R.Item}" Padding="{TemplateBinding Padding}">
+              <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="{StaticResource R.Item}" Padding="{TemplateBinding Padding}">
                 <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
               </Border>
               <Border x:Name="Ring" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="{StaticResource R.Item}"
@@ -46,7 +49,6 @@
                                                  Duration="{StaticResource M.Slow}" EasingFunction="{StaticResource M.EaseOut}"/></Storyboard>
                   </BeginStoryboard>
                 </Trigger.ExitActions>
-                <Setter Property="Foreground" Value="{StaticResource Text}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Trigger.EnterActions>
@@ -74,6 +76,11 @@
           </ControlTemplate>
         </Setter.Value>
       </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Foreground" Value="{StaticResource Text}"/>
+        </Trigger>
+      </Style.Triggers>
     </Style>
 
     <Style x:Key="Icon" TargetType="TextBlock">
@@ -83,9 +90,9 @@
     </Style>
 
     <Style x:Key="RowKey" TargetType="TextBlock">
-      <Setter Property="FontWeight" Value="Bold"/>
-      <Setter Property="FontSize" Value="11"/>
-      <Setter Property="Foreground" Value="{StaticResource AccentSoft}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="{StaticResource T.Small}"/>
+      <Setter Property="Foreground" Value="{StaticResource TextSoft}"/>
       <Setter Property="VerticalAlignment" Value="Bottom"/>
     </Style>
     <Style x:Key="RowName" TargetType="TextBlock">
@@ -311,6 +318,20 @@
       <Setter Property="Height" Value="26"/>
       <Setter Property="MinWidth" Value="26"/>
       <Setter Property="Padding" Value="5,0"/>
+    </Style>
+
+    <!-- Tocar/pausar: quadrado roxo cheio de 30px, ícone escuro -->
+    <Style x:Key="PlayButton" TargetType="Button" BasedOn="{StaticResource BarButton}">
+      <Setter Property="Width" Value="30"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Background" Value="{StaticResource Accent}"/>
+      <Setter Property="Foreground" Value="{StaticResource AccentInk}"/>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Foreground" Value="{StaticResource AccentInk}"/>
+        </Trigger>
+      </Style.Triggers>
     </Style>
     </ResourceDictionary>
   </Application.Resources>

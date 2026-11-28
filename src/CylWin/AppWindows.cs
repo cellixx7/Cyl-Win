@@ -276,7 +276,8 @@ internal static class AppWindows
     {
         if (_icons.TryGetValue(spec, out var cached)) return cached;
         string parsing = spec.StartsWith("aumid:", StringComparison.OrdinalIgnoreCase) ? "shell:AppsFolder\\" + spec[6..] : spec;
-        var img = ShellImage(parsing, 32);
+        // em alta (64 px) e sem a borda transparente: todos ficam com o mesmo peso visual na dock
+        var img = Trim(ShellImage(parsing, 64));
         if (_icons.Count >= 80) _icons.Clear();
         _icons[spec] = img;
         return img;
@@ -299,6 +300,36 @@ internal static class AppWindows
             if (hbmp != IntPtr.Zero) DeleteObject(hbmp);
             if (factory is not null) Marshal.ReleaseComObject(factory);
         }
+    }
+
+    /// <summary>
+    /// Corta a margem transparente do ícone e devolve um quadrado (o desenho centralizado), para
+    /// que um ícone pequeno no meio de uma tela grande não pareça menor que os outros.
+    /// </summary>
+    private static ImageSource? Trim(ImageSource? img)
+    {
+        if (img is not BitmapSource src || src.PixelWidth < 8) return img;
+        try
+        {
+            int w = src.PixelWidth, h = src.PixelHeight;
+            var px = new byte[w * h * 4];
+            var bgra = src.Format == PixelFormats.Pbgra32 || src.Format == PixelFormats.Bgra32 ? src : new FormatConvertedBitmap(src, PixelFormats.Pbgra32, null, 0);
+            bgra.CopyPixels(px, w * 4, 0);
+            int l = w, t = h, r = -1, b = -1;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if (px[(y * w + x) * 4 + 3] > 10) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+            if (r < l || b < t) return img;
+            int cw = r - l + 1, ch = b - t + 1, side = Math.Max(cw, ch);
+            if (side >= w - 2 && side >= h - 2) return img; // já ocupa tudo
+            // quadrado centrado no desenho, sem sair da imagem
+            int sx = Math.Clamp(l - (side - cw) / 2, 0, Math.Max(0, w - side)), sy = Math.Clamp(t - (side - ch) / 2, 0, Math.Max(0, h - side));
+            side = Math.Min(side, Math.Min(w - sx, h - sy));
+            var crop = new CroppedBitmap(bgra, new System.Windows.Int32Rect(sx, sy, side, side));
+            crop.Freeze();
+            return crop;
+        }
+        catch { return img; }
     }
 
     /// <summary>HBITMAP com alfa (32 bits, pré-multiplicado) → imagem do WPF sem perder a transparência.</summary>

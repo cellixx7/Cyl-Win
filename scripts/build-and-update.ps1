@@ -19,5 +19,12 @@ if (Test-Path $next) { Remove-Item $next -Recurse -Force }
     -p:PublishSingleFile=true -o $next
 if ($LASTEXITCODE -ne 0) { throw "A compilação falhou; nada foi trocado." }
 
+# autoteste: monta as telas sem mostrar nada; com erro de XAML/estilo, não troca a versão aberta
+$test = Start-Process (Join-Path $next "CylWin.exe") -ArgumentList "--autoteste" -PassThru -Wait -WindowStyle Hidden
+if ($test.ExitCode -ne 0) {
+    $log = Join-Path $env:TEMP "cylwin-autoteste.txt"
+    throw "O autoteste falhou; nada foi trocado. Detalhes: $log"
+}
+
 Set-Content -Path (Join-Path $next 'update.ready') -Value (Get-Date -Format o) -Encoding ascii
 Write-Host "Versão nova pronta em $next. O Cyl Win aberto se troca sozinho em alguns segundos."

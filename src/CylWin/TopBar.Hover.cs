@@ -43,7 +43,7 @@ public partial class TopBar
                 if (border is not null) layer.Remove(border);
                 border = new HoverBorder(anchor, (Brush)FindResource("Accent")) { Opacity = 0 };
                 layer.Add(border);
-                border.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(_hoverDelayMs)));
+                border.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 0.8, TimeSpan.FromMilliseconds(_hoverDelayMs)));
             }
             timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(_hoverDelayMs) };
             timer.Tick += (_, _) => { StopTimer(); open(); }; // a borda fica acesa enquanto o mouse estiver no item
@@ -60,10 +60,7 @@ public partial class TopBar
 
         public HoverBorder(UIElement el, Brush accent) : base(el)
         {
-            var c = accent is SolidColorBrush s ? s.Color : Theme.Color("Accent");
-            var light = Color.FromArgb(230,
-                (byte)(c.R + (255 - c.R) * 0.6), (byte)(c.G + (255 - c.G) * 0.6), (byte)(c.B + (255 - c.B) * 0.6));
-            _pen = new Pen(new SolidColorBrush(light), 1.2);
+            _pen = new Pen(accent, 1);
             _pen.Freeze();
             IsHitTestVisible = false;
         }
@@ -71,8 +68,8 @@ public partial class TopBar
         protected override void OnRender(DrawingContext dc)
         {
             var size = AdornedElement.RenderSize;
-            var r = new Rect(1, 2, Math.Max(0, size.Width - 2), Math.Max(0, size.Height - 4));
-            dc.DrawRoundedRectangle(null, _pen, r, 8, 8);
+            var r = new Rect(0.5, 0.5, Math.Max(0, size.Width - 1), Math.Max(0, size.Height - 1));
+            dc.DrawRoundedRectangle(null, _pen, r, Theme.RadiusItem, Theme.RadiusItem);
         }
     }
 }

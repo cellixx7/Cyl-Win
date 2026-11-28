@@ -3,183 +3,219 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:CylWin"
         Title="Cyl Win"
-        Width="760" Height="38"
+        Width="1120" Height="40"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True" ShowActivated="False"
-        FontFamily="{StaticResource Font.Ui}" FontSize="13" Foreground="{StaticResource Ink}">
+        FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource T.Body}" Foreground="{StaticResource Text}">
 
+  <!--
+    A barra do topo: três ilhas separadas por 8px.
+      1. Sistema + Claude + Claude Code
+      2. Spotify (capa, música e artista, progresso, botões) — só com o Spotify aberto
+      3. Mais ícones, volume, notificações, data e hora, clima
+  -->
   <Grid>
-  <local:GlassBorder x:Name="Bar" CornerRadius="{StaticResource R.Surface}"
-          Padding="5,0,7,0">
-    <local:GlassBorder.ContextMenu>
+  <Grid x:Name="Bar" Background="Transparent">
+    <Grid.ContextMenu>
       <ContextMenu>
         <!-- sistema -->
         <MenuItem Header="Gerenciador de Tarefas" Click="MenuTaskMgr_Click">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE9D9;"/></MenuItem.Icon>
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Activity}" Size="16"/></MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="Mostrar área de trabalho" Click="MenuDesktop_Click">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE7F4;"/></MenuItem.Icon>
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Desktop}" Size="16"/></MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="Explorador de Arquivos" Click="MenuExplorer_Click">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE8B7;"/></MenuItem.Icon>
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Folder}" Size="16"/></MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="Configurações do Windows" Click="MenuSettings_Click">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE713;"/></MenuItem.Icon>
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Settings}" Size="16"/></MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="Painel de Controle" Click="MenuControl_Click">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE912;"/></MenuItem.Icon>
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Grid}" Size="16"/></MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="Terminal (PowerShell)" Click="MenuTerminal_Click">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE756;"/></MenuItem.Icon>
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Terminal}" Size="16"/></MenuItem.Icon>
         </MenuItem>
         <Separator/>
         <!-- energia -->
-        <MenuItem Header="Bloquear PC" Click="MenuLock_Click">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE72E;"/></MenuItem.Icon>
+        <MenuItem Header="Bloquear o PC" Click="MenuLock_Click">
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Lock}" Size="16"/></MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="Energia">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE7E8;"/></MenuItem.Icon>
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Power}" Size="16"/></MenuItem.Icon>
           <MenuItem Header="Suspender" Click="MenuSleep_Click">
-            <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE708;"/></MenuItem.Icon>
+            <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Moon}" Size="16"/></MenuItem.Icon>
           </MenuItem>
           <MenuItem Header="Reiniciar" Click="MenuReboot_Click">
-            <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE777;"/></MenuItem.Icon>
+            <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Restart}" Size="16"/></MenuItem.Icon>
           </MenuItem>
           <MenuItem Header="Desligar" Click="MenuShutdown_Click">
-            <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE7E8;"/></MenuItem.Icon>
+            <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Power}" Size="16"/></MenuItem.Icon>
           </MenuItem>
         </MenuItem>
         <Separator/>
         <!-- Cyl Win -->
-        <MenuItem Header="Fixar barra (não esconder)" x:Name="PinItem" IsCheckable="True" Click="Pin_Click">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE718;"/></MenuItem.Icon>
+        <MenuItem Header="Fixar a barra (não esconder)" x:Name="PinItem" IsCheckable="True" Click="Pin_Click">
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Pin}" Size="16"/></MenuItem.Icon>
         </MenuItem>
-        <MenuItem Header="Redefinir largura da barra" Click="ResetWidth_Click">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE740;"/></MenuItem.Icon>
+        <MenuItem Header="Voltar a barra à largura padrão" Click="ResetWidth_Click">
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.MoveH}" Size="16"/></MenuItem.Icon>
         </MenuItem>
-        <MenuItem Header="Redefinir largura da dock" Click="ResetDockWidth_Click">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE740;"/></MenuItem.Icon>
+        <MenuItem Header="Voltar a dock à largura padrão" Click="ResetDockWidth_Click">
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.MoveH}" Size="16"/></MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="Esconder a barra do Windows" x:Name="TaskbarItem" IsCheckable="True" Click="Taskbar_Click">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE7C4;"/></MenuItem.Icon>
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.EyeOff}" Size="16"/></MenuItem.Icon>
         </MenuItem>
-        <MenuItem Header="Reiniciar Cyl Win" Click="Restart_Click">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE72C;"/></MenuItem.Icon>
+        <MenuItem Header="Reiniciar o Cyl Win" Click="Restart_Click">
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.Refresh}" Size="16"/></MenuItem.Icon>
         </MenuItem>
-        <MenuItem Header="Sair do Cyl Win" Click="Exit_Click">
-          <MenuItem.Icon><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE8BB;"/></MenuItem.Icon>
+        <MenuItem Header="Fechar o Cyl Win" Click="Exit_Click">
+          <MenuItem.Icon><local:LineIcon Data="{StaticResource I.X}" Size="16"/></MenuItem.Icon>
         </MenuItem>
       </ContextMenu>
-    </local:GlassBorder.ContextMenu>
+    </Grid.ContextMenu>
 
-    <DockPanel LastChildFill="False" VerticalAlignment="Center">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto"/>
+      <ColumnDefinition Width="8"/>
+      <ColumnDefinition Width="*"/>
+      <ColumnDefinition Width="8"/>
+      <ColumnDefinition Width="Auto"/>
+    </Grid.ColumnDefinitions>
 
-      <!-- Esquerda: botão do PC -->
-      <Button x:Name="PcButton" DockPanel.Dock="Left" Style="{StaticResource BarButton}"
-              ToolTip="Clique para abrir o Gerenciador de Tarefas" Click="PcButton_Click">
-        <StackPanel Orientation="Horizontal">
-          <TextBlock Style="{StaticResource Icon}" Text="&#xE7F8;" Margin="0,0,7,0"/>
-          <TextBlock Text="Cyl" FontWeight="SemiBold" VerticalAlignment="Center"/>
-        </StackPanel>
-      </Button>
-
-      <!-- Claude: o app (traz para a frente ou abre) e o painel do Claude Code (clique) -->
-      <Button x:Name="ClaudeButton" DockPanel.Dock="Left" Style="{StaticResource BarButton}" Padding="7,0"
-              Click="ClaudeButton_Click" Margin="2,0,0,0" ToolTip="Claude">
-        <Grid>
-          <TextBlock x:Name="ClaudeGlyph" Text="&#x2733;" FontFamily="Segoe UI Symbol" FontSize="15" Foreground="{StaticResource Claude}" VerticalAlignment="Center"/>
-          <Image x:Name="ClaudeIcon" Width="17" Height="17" Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality"/>
-        </Grid>
-      </Button>
-      <Button x:Name="CodeButton" DockPanel.Dock="Left" Style="{StaticResource BarButton}" Padding="7,0"
-              Click="CodeButton_Click" ToolTip="Claude Code">
-        <!-- o bonequinho em pixel do Claude Code: grade de 16 x 10, olhos vazados -->
-        <Path Width="19" Height="12" Stretch="Uniform" Fill="{StaticResource Claude}" SnapsToDevicePixels="True"
-              VerticalAlignment="Center"
-              Data="F0 M2,0 H14 V8 H2 Z M4,2 H5 V4 H4 Z M11,2 H12 V4 H11 Z M0,4 H2 V6 H0 Z M14,4 H16 V6 H14 Z M3,8 H4 V10 H3 Z M5,8 H6 V10 H5 Z M10,8 H11 V10 H10 Z M12,8 H13 V10 H12 Z"/>
-      </Button>
-
-      <!-- Miniplayer do Spotify: só aparece quando o Spotify está aberto -->
-      <StackPanel x:Name="Player" DockPanel.Dock="Left" Orientation="Horizontal" Margin="4,0,0,0" Visibility="Collapsed">
-        <Border Width="1" Height="16" Background="{StaticResource Edge}" Margin="0,0,6,0"/>
-        <Button x:Name="SongButton" Style="{StaticResource BarButton}" Padding="4,0,8,0" ToolTip="Abrir o Spotify" Click="PlayerOpen_Click">
+    <!-- ===== ilha 1: Sistema + Claude + Claude Code ===== -->
+    <local:Island x:Name="IslandSys" Grid.Column="0">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="PcButton" Style="{StaticResource BarButton}" Background="{StaticResource AccentTint}" BorderBrush="{StaticResource AccentLine}" Padding="9,0,11,0" Height="30"
+                ToolTip="Clique para abrir o Gerenciador de Tarefas" Click="PcButton_Click">
           <StackPanel Orientation="Horizontal">
-            <Grid Width="20" Height="20" Margin="0,0,8,0">
-              <Border CornerRadius="{StaticResource R.Badge}" Background="{StaticResource Track}"/>
-              <TextBlock x:Name="CoverIcon" Style="{StaticResource Icon}" FontSize="11" Text="&#xE8D6;"
-                         HorizontalAlignment="Center" Foreground="{StaticResource InkSoft}"/>
+            <local:LineIcon Data="{StaticResource I.Chip}" Size="15" Foreground="{StaticResource Accent}" Margin="0,0,7,0"/>
+            <TextBlock Text="Sistema" FontWeight="SemiBold" Foreground="{StaticResource Text}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="ClaudeButton" Style="{StaticResource BarButton}" Padding="7,0" Margin="4,0,0,0"
+                Click="ClaudeButton_Click" ToolTip="Abrir o Claude">
+          <local:LineIcon x:Name="ClaudeGlyph" Data="{StaticResource I.ClaudeStar}" Size="16" Stroke="2.8" Foreground="{StaticResource Claude}"/>
+        </Button>
+        <Button x:Name="CodeButton" Style="{StaticResource BarButton}" Padding="7,0"
+                Click="CodeButton_Click" ToolTip="Claude Code: seus projetos">
+          <!-- o bonequinho em pixel do Claude Code: grade de 16 x 10, olhos vazados -->
+          <Path Width="19" Height="12" Stretch="Uniform" Fill="{StaticResource Claude}" SnapsToDevicePixels="True"
+                VerticalAlignment="Center"
+                Data="F0 M2,0 H14 V8 H2 Z M4,2 H5 V4 H4 Z M11,2 H12 V4 H11 Z M0,4 H2 V6 H0 Z M14,4 H16 V6 H14 Z M3,8 H4 V10 H3 Z M5,8 H6 V10 H5 Z M10,8 H11 V10 H10 Z M12,8 H13 V10 H12 Z"/>
+        </Button>
+      </StackPanel>
+    </local:Island>
+
+    <!-- ===== ilha 2: Spotify (só aparece com ele aberto) ===== -->
+    <local:Island x:Name="Player" Grid.Column="2" Visibility="Collapsed" Padding="5,0,5,0">
+      <DockPanel LastChildFill="True" VerticalAlignment="Center">
+        <Button x:Name="SongButton" DockPanel.Dock="Left" Style="{StaticResource BarButton}" Height="36" Padding="0,0,8,0"
+                ToolTip="Abrir o Spotify" Click="PlayerOpen_Click">
+          <StackPanel Orientation="Horizontal">
+            <Grid Width="30" Height="30" Margin="0,0,9,0">
+              <Border CornerRadius="{StaticResource R.Badge}" Background="{StaticResource Fill}"/>
+              <local:LineIcon x:Name="CoverIcon" Data="{StaticResource I.Music}" Size="15" Foreground="{StaticResource TextSoft}"/>
               <Border x:Name="Cover" CornerRadius="{StaticResource R.Badge}"/>
             </Grid>
-            <StackPanel x:Name="SongTexts" Orientation="Horizontal" VerticalAlignment="Center">
-              <TextBlock x:Name="SongText" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="200"/>
-              <TextBlock x:Name="ArtistSep" Text="  |  " Foreground="{StaticResource InkSoft}" Opacity="0.6"/>
-              <TextBlock x:Name="ArtistText" Foreground="{StaticResource InkSoft}" TextTrimming="CharacterEllipsis" MaxWidth="120"/>
+            <StackPanel x:Name="SongTexts" VerticalAlignment="Center">
+              <TextBlock x:Name="SongText" FontSize="{StaticResource T.Body}" FontWeight="SemiBold" Foreground="{StaticResource Text}"
+                         TextTrimming="CharacterEllipsis" MaxWidth="200"/>
+              <TextBlock x:Name="ArtistText" FontSize="{StaticResource T.Small}" Foreground="{StaticResource TextSoft}"
+                         TextTrimming="CharacterEllipsis" MaxWidth="200" Margin="0,-1,0,0"/>
             </StackPanel>
           </StackPanel>
         </Button>
-        <Button x:Name="PrevButton" Style="{StaticResource SmallButton}" ToolTip="Anterior" Click="PlayerPrev_Click">
-          <TextBlock Style="{StaticResource Icon}" FontSize="11" Text="&#xE892;"/>
-        </Button>
-        <Button x:Name="PlayButton" Style="{StaticResource SmallButton}" ToolTip="Tocar / pausar" Click="PlayerPlay_Click">
-          <TextBlock x:Name="PlayIcon" Style="{StaticResource Icon}" FontSize="12" Text="&#xE768;"/>
-        </Button>
-        <Button x:Name="NextButton" Style="{StaticResource SmallButton}" ToolTip="Próxima" Click="PlayerNext_Click">
-          <TextBlock Style="{StaticResource Icon}" FontSize="11" Text="&#xE893;"/>
-        </Button>
-      </StackPanel>
 
-      <!-- Direita: rede, som, notificações, relógio -->
-      <StackPanel x:Name="RightPanel" DockPanel.Dock="Right" Orientation="Horizontal">
-        <!-- Bandeja: setinha abre a gaveta; ícones arrastados de lá ficam aqui -->
-        <Button x:Name="TrayButton" Style="{StaticResource BarButton}" ToolTip="Ícones da bandeja" Click="Tray_Click" Padding="6,0">
-          <TextBlock Style="{StaticResource Icon}" FontSize="11" Text="&#xE70D;"/>
+        <StackPanel x:Name="PlayerButtons" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="PrevButton" Style="{StaticResource BarButton}" Padding="6,0" ToolTip="Música anterior" Click="PlayerPrev_Click">
+            <local:LineIcon Data="{StaticResource I.SkipBack}" Size="15" Filled="True"/>
+          </Button>
+          <Button x:Name="PlayButton" Style="{StaticResource PlayButton}" Margin="2,0,2,0" ToolTip="Tocar ou pausar" Click="PlayerPlay_Click">
+            <local:LineIcon x:Name="PlayIcon" Data="{StaticResource I.Pause}" Size="14" Filled="True" Stroke="1.2"/>
+          </Button>
+          <Button x:Name="NextButton" Style="{StaticResource BarButton}" Padding="6,0" ToolTip="Próxima música" Click="PlayerNext_Click">
+            <local:LineIcon Data="{StaticResource I.SkipForward}" Size="15" Filled="True"/>
+          </Button>
+        </StackPanel>
+
+        <!-- progresso: clique ou arraste para pular -->
+        <Grid x:Name="Progress" Margin="6,0,10,0" VerticalAlignment="Center">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="TimeNow" FontFamily="{StaticResource Font.Mono}" FontSize="{StaticResource T.Caption}" Foreground="{StaticResource TextSoft}"
+                     MinWidth="32" TextAlignment="Right" VerticalAlignment="Center"/>
+          <Grid x:Name="Seek" Grid.Column="1" Height="18" MinWidth="70" Margin="8,0,8,0" Background="Transparent" Cursor="Hand">
+            <Border Height="4" CornerRadius="2" Background="{StaticResource FillEmpty}" VerticalAlignment="Center"/>
+            <Border Height="4" CornerRadius="2" Background="{StaticResource Accent}" VerticalAlignment="Center" RenderTransformOrigin="0,0.5">
+              <Border.RenderTransform><ScaleTransform x:Name="SeekFill" ScaleX="0"/></Border.RenderTransform>
+            </Border>
+          </Grid>
+          <TextBlock x:Name="TimeTotal" Grid.Column="2" FontFamily="{StaticResource Font.Mono}" FontSize="{StaticResource T.Caption}" Foreground="{StaticResource TextSoft}"
+                     MinWidth="32" VerticalAlignment="Center"/>
+        </Grid>
+      </DockPanel>
+    </local:Island>
+
+    <!-- ===== ilha 3: mais ícones, volume, notificações, data e hora, clima ===== -->
+    <local:Island x:Name="RightIsland" Grid.Column="4">
+      <StackPanel x:Name="RightPanel" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="TrayButton" Style="{StaticResource BarButton}" ToolTip="Mais ícones (os que ficam escondidos)" Click="Tray_Click" Padding="6,0">
+          <local:LineIcon Data="{StaticResource I.ChevronDown}" Size="15"/>
         </Button>
         <StackPanel x:Name="TrayPinnedPanel" Orientation="Horizontal" Background="Transparent" AllowDrop="True" MinWidth="6"/>
         <Button x:Name="NetButton" Style="{StaticResource BarButton}" ToolTip="Rede" Click="Net_Click" Visibility="Collapsed">
-          <TextBlock x:Name="NetIcon" Style="{StaticResource Icon}" Text="&#xE701;"/>
+          <local:LineIcon x:Name="NetIcon" Data="{StaticResource I.Wifi}" Size="16"/>
         </Button>
         <Button x:Name="VolButton" Style="{StaticResource BarButton}" Click="Volume_Click">
-          <TextBlock x:Name="VolIcon" Style="{StaticResource Icon}" Text="&#xE767;"/>
-        </Button>
-        <Button x:Name="BellButton" Style="{StaticResource BarButton}" ToolTip="Notificações" Click="Notifications_Click">
-          <Grid>
-            <TextBlock Style="{StaticResource Icon}" Text="&#xE91C;"/>
-            <Border x:Name="BellBadge" Visibility="Collapsed" Background="{StaticResource Accent}" CornerRadius="{StaticResource R.Badge}"
-                    MinWidth="14" Height="14" Padding="3,0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-6,-8,0">
-              <TextBlock x:Name="BellCount" FontSize="9" FontWeight="Bold" Foreground="{StaticResource AccentInk}"
-                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
-          </Grid>
-        </Button>
-        <Button x:Name="ClockButton" Style="{StaticResource BarButton}" Click="Clock_Click" ToolTip="Calendário">
           <StackPanel Orientation="Horizontal">
-            <TextBlock x:Name="DateText" Foreground="{StaticResource InkSoft}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-            <TextBlock x:Name="ClockText" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <local:LineIcon x:Name="VolIcon" Data="{StaticResource I.Volume}" Size="16"/>
+            <TextBlock x:Name="VolText" FontFamily="{StaticResource Font.Mono}" FontSize="{StaticResource T.Small}" Margin="6,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
-        <Button x:Name="PinButton" Style="{StaticResource BarButton}" ToolTip="Fixar a barra" Click="PinButton_Click">
-          <TextBlock x:Name="PinIcon" Style="{StaticResource Icon}" FontSize="13" Text="&#xE718;" Opacity="0.55"/>
+        <Button x:Name="BellButton" Style="{StaticResource BarButton}" ToolTip="Notificações" Click="Notifications_Click">
+          <StackPanel Orientation="Horizontal">
+            <local:LineIcon Data="{StaticResource I.Bell}" Size="16"/>
+            <Border x:Name="BellBadge" Visibility="Collapsed" Background="{StaticResource Fill}" CornerRadius="{StaticResource R.Badge}"
+                    MinWidth="18" Height="18" Padding="5,0" Margin="6,0,0,0" VerticalAlignment="Center">
+              <TextBlock x:Name="BellCount" FontFamily="{StaticResource Font.Mono}" FontSize="{StaticResource T.Caption}" FontWeight="SemiBold"
+                         Foreground="{StaticResource Text}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+          </StackPanel>
+        </Button>
+        <Button x:Name="ClockButton" Style="{StaticResource BarButton}" Click="Clock_Click" ToolTip="Calendário e agenda">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="DateText" Foreground="{StaticResource TextSoft}" FontSize="{StaticResource T.Small}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="ClockText" FontFamily="{StaticResource Font.Mono}" FontSize="{StaticResource T.Strong}" FontWeight="SemiBold"
+                       Foreground="{StaticResource Text}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Border x:Name="WeatherDivider" Width="1" Height="18" Background="{StaticResource Line}" Margin="4,0,4,0" Visibility="Collapsed"/>
+        <Button x:Name="WeatherButton" Style="{StaticResource BarButton}" Visibility="Collapsed">
+          <StackPanel Orientation="Horizontal">
+            <local:LineIcon x:Name="WeatherIcon" Data="{StaticResource I.Cloud}" Size="16"/>
+            <TextBlock x:Name="WeatherTemp" FontFamily="{StaticResource Font.Mono}" FontSize="{StaticResource T.Body}" FontWeight="SemiBold"
+                       Foreground="{StaticResource Text}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="WeatherDesc" FontSize="{StaticResource T.Small}" Foreground="{StaticResource TextSoft}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+          </StackPanel>
         </Button>
       </StackPanel>
-    </DockPanel>
-  </local:GlassBorder>
+    </local:Island>
+  </Grid>
 
-  <!-- O modal do PC: abre ao passar o mouse no botão "Cyl" -->
+  <!-- O modal "Desempenho do PC": abre ao parar o mouse em "Sistema" -->
   <Popup x:Name="PcPopup" PlacementTarget="{Binding ElementName=PcButton}" Placement="Bottom"
-         VerticalOffset="12" HorizontalOffset="-4" AllowsTransparency="True" PopupAnimation="Fade" StaysOpen="True">
-    <local:GlassBorder x:Name="PcPanel" Width="300" Elevated="True"
-            Padding="16,14">
+         VerticalOffset="12" HorizontalOffset="-4" AllowsTransparency="True" PopupAnimation="None" StaysOpen="True">
+    <local:GlassBorder x:Name="PcPanel" Width="360" Elevated="True" Padding="16,16,16,6">
       <StackPanel>
-        <TextBlock Text="Meu PC" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource Ink}" Margin="0,0,0,4"/>
-
-        <Grid x:Name="RowCpu" Margin="0,8,0,0"/>
-        <Grid x:Name="RowTemp" Margin="0,8,0,0"/>
-        <Grid x:Name="RowGpu" Margin="0,8,0,0"/>
-        <Grid x:Name="RowRam" Margin="0,8,0,0"/>
-        <Grid x:Name="RowDiskC" Margin="0,8,0,0"/>
-        <Grid x:Name="RowDiskD" Margin="0,8,0,0"/>
-
-        <TextBlock x:Name="InfoText" Margin="0,14,0,0" FontSize="12" Foreground="{StaticResource InkSoft}"/>
+        <TextBlock Text="Desempenho do PC" FontWeight="Bold" FontSize="{StaticResource T.Title}" Foreground="{StaticResource Text}"/>
+        <TextBlock x:Name="InfoText" FontSize="{StaticResource T.Small}" Foreground="{StaticResource TextSoft}" Margin="0,2,0,14"/>
+        <StackPanel x:Name="StatsHost"/>
       </StackPanel>
     </local:GlassBorder>
   </Popup>

@@ -134,16 +134,18 @@ public sealed class Weather
     /// <summary>Hora (0–23) é de dia? Usado nos ícones das próximas horas.</summary>
     public static bool DayHour(DateTime t) => t.Hour is >= 6 and < 18;
 
-    /// <summary>Símbolo (fonte Segoe UI Symbol) para o código do tempo (WMO).</summary>
-    public static string Symbol(int code, bool day) => code switch
+    /// <summary>O ícone (nome em ThemeIcons.xaml) para o código do tempo (WMO).</summary>
+    public static string Icon(int code, bool day) => code switch
     {
-        0 => day ? "☀" : "☾",         // céu limpo: sol / lua
-        1 or 2 => day ? "⛅" : "☁",    // poucas nuvens
-        3 or 45 or 48 => "☁",              // nublado / neblina
-        >= 51 and <= 67 or >= 80 and <= 82 => "☂", // chuva
-        >= 71 and <= 77 or 85 or 86 => "❄", // neve
-        >= 95 => "⛈",                      // trovoada
-        _ => "☁",
+        0 => day ? "Sun" : "Moon",                       // céu limpo
+        1 or 2 => day ? "CloudSun" : "CloudMoon",        // poucas nuvens
+        3 => "Cloud",                                    // nublado
+        45 or 48 => "CloudFog",                          // neblina
+        >= 51 and <= 57 => "CloudDrizzle",               // garoa
+        >= 61 and <= 67 or >= 80 and <= 82 => "CloudRain", // chuva
+        >= 71 and <= 77 or 85 or 86 => "Snow",           // neve
+        >= 95 => "CloudLightning",                       // trovoada
+        _ => "Cloud",
     };
 
     public static string Describe(int code) => code switch

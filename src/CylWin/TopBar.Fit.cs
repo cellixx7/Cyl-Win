@@ -4,15 +4,16 @@ using System.Windows.Controls;
 namespace CylWin;
 
 /// <summary>
-/// Barra estreita: "Cyl", a setinha da bandeja e data + hora ficam sempre. O resto vai saindo
-/// por etapas quando não cabe: progresso da música → botões do player → ícones fixados da
-/// bandeja (voltam para a gaveta) → alfinete → o texto da música encolhe ("Master of… | Metall…")
-/// → notificações → volume → no limite o Spotify fica só com a capinha.
+/// Barra estreita: as três ilhas dividem a largura. "Sistema", a setinha de mais ícones e a
+/// hora ficam sempre. O resto sai por etapas quando não cabe: a palavra do clima ("Nublado") →
+/// ícones fixados da bandeja → o progresso da música → o "62%" do volume → Claude e Claude Code
+/// → a música e o artista encolhem → anterior/próxima → a data → notificações → volume → o clima
+/// → no limite o Spotify fica só com a capa e o tocar/pausar.
 /// </summary>
 public partial class TopBar
 {
     private bool _fitting;
-    private const double TitleMax = 200, ArtistMax = 120, TextMin = 70;
+    private const double TextMax = 200, TextMin = 70, IslandGap = 8;
 
     private void FitBar()
     {
@@ -21,31 +22,47 @@ public partial class TopBar
         try
         {
             bool player = Player.Visibility == Visibility.Visible;
-            if (_inline is not null) _inline.Visibility = Visibility.Collapsed;
 
             // começa com tudo no lugar
-            foreach (var el in new FrameworkElement[] { PrevButton, PlayButton, NextButton, TrayPinnedPanel, PinButton, ClaudeButton, CodeButton, BellButton, VolButton })
+            foreach (var el in new FrameworkElement[] { PrevButton, NextButton, TrayPinnedPanel, ClaudeButton, CodeButton, BellButton, VolButton, VolText, DateText, Progress, WeatherDesc })
                 el.Visibility = Visibility.Visible;
             SongTexts.Visibility = Visibility.Visible;
-            SongText.MaxWidth = TitleMax;
-            ArtistText.MaxWidth = ArtistMax;
+            SongText.MaxWidth = ArtistText.MaxWidth = TextMax;
+            bool weather = _weather?.HasData == true;
+            WeatherButton.Visibility = WeatherDivider.Visibility = weather ? Visibility.Visible : Visibility.Collapsed;
 
-            var dock = (FrameworkElement)Bar.Child;
-            double available = Bar.ActualWidth - Bar.Padding.Left - Bar.Padding.Right - Bar.BorderThickness.Left * 2 - 6;
+            double Natural(FrameworkElement e)
+            {
+                if (e.Visibility != Visibility.Visible) return 0;
+                e.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                return e.DesiredSize.Width;
+            }
+            // um item sumiu lá dentro, mas o Measure da ilha devolve o tamanho guardado: invalida a árvore toda antes de medir
+            static void Dirty(DependencyObject d)
+            {
+                if (d is UIElement u) u.InvalidateMeasure();
+                for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(d); i++) Dirty(System.Windows.Media.VisualTreeHelper.GetChild(d, i));
+            }
             double Over()
             {
-                dock.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                return dock.DesiredSize.Width - available;
+                Dirty(IslandSys); Dirty(RightIsland); Dirty(Player);
+                return Natural(IslandSys) + IslandGap + Natural(RightIsland) + (player ? Natural(Player) + IslandGap : 0) - Bar.ActualWidth;
             }
 
-            var steps = new List<Action>();
-            if (player) steps.Add(() => PrevButton.Visibility = PlayButton.Visibility = NextButton.Visibility = Visibility.Collapsed);
-            steps.Add(() => TrayPinnedPanel.Visibility = Visibility.Collapsed);
-            steps.Add(() => PinButton.Visibility = Visibility.Collapsed);
-            steps.Add(() => { if (!CodeOpen) ClaudeButton.Visibility = CodeButton.Visibility = Visibility.Collapsed; });
+            var steps = new List<Action>
+            {
+                () => WeatherDesc.Visibility = Visibility.Collapsed,
+                () => TrayPinnedPanel.Visibility = Visibility.Collapsed,
+            };
             if (player) steps.Add(() => ShrinkSongText(Over()));
+            steps.Add(() => VolText.Visibility = Visibility.Collapsed);
+            if (player) steps.Add(() => Progress.Visibility = Visibility.Collapsed);
+            steps.Add(() => { if (!CodeOpen) ClaudeButton.Visibility = CodeButton.Visibility = Visibility.Collapsed; });
+            if (player) steps.Add(() => PrevButton.Visibility = NextButton.Visibility = Visibility.Collapsed);
+            steps.Add(() => DateText.Visibility = Visibility.Collapsed);
             steps.Add(() => BellButton.Visibility = Visibility.Collapsed);
             steps.Add(() => VolButton.Visibility = Visibility.Collapsed);
+            if (weather) steps.Add(() => WeatherButton.Visibility = WeatherDivider.Visibility = Visibility.Collapsed);
             if (player) steps.Add(() => SongTexts.Visibility = Visibility.Collapsed);
 
             foreach (var step in steps)
@@ -55,13 +72,23 @@ public partial class TopBar
             }
 
             UpdateLayout();
-            UpdateInlineProgress(); // só aparece se ainda sobrar espaço
+            UpdateProgress();
+            _shadow?.Sync();
             if (_trayGrid is not null && _tray?.Popup.IsOpen == true) RefreshTray(force: true);
         }
         finally { _fitting = false; }
     }
 
-    /// <summary>Encolhe música e artista juntos, cada um com reticências, para caber.</summary>
+    /// <summary>Para o autoteste: as larguras naturais das ilhas.</summary>
+    internal string FitDebug()
+    {
+        Player.Visibility = Visibility.Visible;
+        SongText.Text = "Savory - 2005 Remaster"; ArtistText.Text = "Deftones";
+        string W(FrameworkElement e) { e.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); return $"{e.GetType().Name}:{e.DesiredSize.Width:0}"; }
+        return string.Join(" ", W(IslandSys), W(Player), W(RightIsland), W(SongButton), W(Progress), W(PlayerButtons), W(ClockButton), W(VolButton), W(BellButton), W(WeatherButton), W(TrayButton));
+    }
+
+    /// <summary>Encolhe música e artista juntos (cada um em sua linha, com reticências) para caber.</summary>
     private void ShrinkSongText(double over)
     {
         if (over <= 0) return;
@@ -71,14 +98,8 @@ public partial class TopBar
             tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             return tb.DesiredSize.Width;
         }
-        double title = Math.Min(Natural(SongText), TitleMax);
-        double artist = ArtistText.Visibility == Visibility.Visible ? Math.Min(Natural(ArtistText), ArtistMax) : 0;
-        double target = Math.Max(TextMin, title + artist - over);
-
-        // a música fica com ~60% e o artista com o resto (sem dar a um o que o outro não usa)
-        double t = Math.Min(title, Math.Max(target * 0.6, target - artist));
-        double a = Math.Max(0, target - t);
-        SongText.MaxWidth = Math.Max(36, t);
-        ArtistText.MaxWidth = Math.Max(artist > 0 ? 30 : 0, a);
+        double width = Math.Max(Math.Min(Natural(SongText), TextMax), ArtistText.Visibility == Visibility.Visible ? Math.Min(Natural(ArtistText), TextMax) : 0);
+        double target = Math.Max(TextMin, width - over);
+        SongText.MaxWidth = ArtistText.MaxWidth = target;
     }
 }

@@ -46,7 +46,7 @@ public partial class TopBar : Window
     private DateTime _leftAt = DateTime.MaxValue;
     private int _ticks;
 
-    private (TextBlock value, ScaleTransform fill) _cpu, _temp, _gpu, _ram, _diskC, _diskD;
+    private StatRow? _cpu, _temp, _gpu, _ram, _diskC, _diskD;
 
     private readonly List<HoverPopup> _popups = new();
     private HoverPopup? _pc, _vol, _mixer;
@@ -76,7 +76,9 @@ public partial class TopBar : Window
             _audio = new AudioCore(); // leve: só o ícone de som usa no começo
             Config.EnsureFile();
             SetPinned(Config.Pinned, save: false);
-            if (Config.BarWidth is { } w) SetBarWidth(w);
+            // 1.0.0: as três ilhas precisam de mais espaço; a largura salva de antes volta ao padrão uma vez
+            if ((Config.Num("layoutVersion") ?? 0) < 1) { Config.BarWidth = null; Config.Put("layoutVersion", 1); }
+            SetBarWidth(Config.BarWidth ?? DefaultWidth);
             SetupResize();
             // a agenda só roda em segundo plano se o usuário colou um link do Google Agenda
             if (GoogleCalendar.LoggedIn || GoogleCalendar.Expired || Config.GoogleIcsUrls.Count > 0) { _agenda = new Agenda(); _ = RefreshAgendaAsync(); }
@@ -131,37 +133,45 @@ public partial class TopBar : Window
         Closed += (_, _) => _stats?.Dispose();
     }
 
+    private ShadowWindow? _shadow;
+
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
         var hwnd = new WindowInteropHelper(this).Handle;
         Native.MakeToolWindow(hwnd);
-        Native.EnableBlur(hwnd);
+        // as ilhas são quase opacas (94%): sem desfoque por trás, e o espaço entre elas fica livre
 
-        ApplyShape();
-        // a sombra suave por baixo da barra (janela à parte, segue a barra)
-        var shadow = new ShadowWindow(this, Theme.RadiusSurface);
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, shadow.Sync);
+        // a sombra de cada ilha (janela à parte, segue a barra)
+        _shadow = new ShadowWindow(this, Theme.RadiusSurface, parts: IslandRects);
+        foreach (var island in new FrameworkElement[] { IslandSys, Player, RightIsland })
+        {
+            island.SizeChanged += (_, _) => _shadow.Sync();
+            island.IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, _shadow.Sync);
+        }
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, _shadow.Sync);
     }
 
-    private void ApplyShape()
+    /// <summary>Onde estão as ilhas visíveis, relativas à barra.</summary>
+    private IEnumerable<Rect> IslandRects()
     {
-        var hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero) return;
-        var dpi = VisualTreeHelper.GetDpi(this);
-        Native.RoundCorners(hwnd,
-            (int)Math.Round(Width * dpi.DpiScaleX),
-            (int)Math.Round(Height * dpi.DpiScaleY),
-            (int)Math.Round(Theme.RadiusSurface * dpi.DpiScaleX));
+        foreach (var island in new FrameworkElement[] { IslandSys, Player, RightIsland })
+        {
+            if (!island.IsVisible || island.ActualWidth < 2) continue;
+            var p = island.TranslatePoint(new Point(0, 0), this);
+            yield return new Rect(p, new Size(island.ActualWidth, island.ActualHeight));
+        }
     }
+
+    private void ApplyShape() => _shadow?.Sync();
 
     // ---------------- largura da barra (você estica pelas bordas) ----------------
 
-    private const double DefaultWidth = 760;
-    private const double MinBarWidth = 300;  // Cyl + capinha do Spotify + setinha + data e hora
+    private const double DefaultWidth = 1120;
+    private const double MinBarWidth = 360;  // Sistema + capinha do Spotify + setinha + hora
     private const double EdgeGrip = 6;     // largura da "pega" nas bordas
     private bool _resizing;
 
-    private double MaxBarWidth => SystemParameters.PrimaryScreenWidth - 8 - 2 * BoxSpace; // sobra lugar para a caixinha do clima
+    private static double MaxBarWidth => SystemParameters.PrimaryScreenWidth - 16;
 
     /// <summary>Muda a largura mantendo a barra centralizada (cresce igual para os dois lados).</summary>
     private void SetBarWidth(double width)
@@ -170,7 +180,6 @@ public partial class TopBar : Window
         Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
         ApplyShape();
         if (_glow is not null) { _glow.Width = Width; _glow.Left = Left; }
-        PlaceBox();
         FitBar();
     }
 
@@ -237,7 +246,7 @@ public partial class TopBar : Window
         double x = p.X / dpi.DpiScaleX;
         double y = p.Y / dpi.DpiScaleY;
 
-        bool nearBar = x >= Left - Slack && x <= Left + Width + BoxSpace + Slack && y <= ShownTop + Height + Slack;
+        bool nearBar = x >= Left - Slack && x <= Left + Width + Slack && y <= ShownTop + Height + Slack;
         bool dockNear = _dock?.MouseNear(x, y) == true;
 
         if (!_shown)
@@ -328,7 +337,7 @@ public partial class TopBar : Window
             EasingFunction = new CubicEase { EasingMode = show ? EasingMode.EaseOut : EasingMode.EaseIn },
         };
         BeginAnimation(TopProperty, anim);
-        if (BoxOn) _box!.Slide(anim.To!.Value, show);
+        UpdateProgress(); // o progresso da música só anda com a barra à vista
     }
 
     private static void Open(HoverPopup hp)
@@ -337,6 +346,7 @@ public partial class TopBar : Window
         // centraliza o popup embaixo do botão
         hp.Popup.HorizontalOffset = (hp.Anchor.ActualWidth - hp.Panel.Width) / 2 - Theme.ShadowPad;
         hp.Popup.IsOpen = true;
+        Motion.Enter(hp.Panel);
     }
 
     private static void Close(HoverPopup hp)
@@ -351,11 +361,11 @@ public partial class TopBar : Window
     {
         var now = DateTime.Now;
         ClockText.Text = now.ToString("HH:mm", PtBr);
-        DateText.Text = now.ToString("ddd d MMM", PtBr).Replace(".", "");
+        DateText.Text = now.ToString("ddd, d 'de' MMM", PtBr).Replace(".", "");
 
         if (_ticks++ % 5 == 0 && NetButton.Visibility == Visibility.Visible) // a rede muda pouco: confere a cada 5 s
         {
-            NetIcon.Text = SystemStats.IsWifi() ? "" : "";
+            NetIcon.Data = LineIcon.Geometry(SystemStats.IsWifi() ? "Wifi" : "Globe");
             NetIcon.Opacity = SystemStats.IsOnline() ? 1 : 0.4;
         }
 
@@ -366,7 +376,7 @@ public partial class TopBar : Window
 
         if (_cal?.Popup.IsOpen == true) UpdateCalendarClock();
         if (_ticks % 2 == 0 && !_updating && SelfUpdate.Ready()) BeginSelfUpdate();
-        if (_statusUntil != default && DateTime.Now > _statusUntil) { _statusUntil = default; DateText.Foreground = Brush("InkSoft"); }
+        if (_statusUntil != default && DateTime.Now > _statusUntil) { _statusUntil = default; DateText.Foreground = Brush("TextSoft"); }
         else if (_statusUntil != default) DateText.Text = _statusText;
         if (_ticks % 2 == 0) FitBar(); // o que cabe na barra (música mudou, ícones mudaram)
         if (_ticks % 15 == 0) _ = UpdateBellAsync();
@@ -388,17 +398,19 @@ public partial class TopBar : Window
         if (_stats is null)
         {
             _stats = new SystemStats();
-            _cpu = BuildRow(RowCpu, "CPU", _stats.CpuName, "Accent");
-            _temp = BuildRow(RowTemp, "TEMP", "CPU", "Warm");
-            _gpu = BuildRow(RowGpu, "GPU", _stats.GpuName, "Accent");
-            _ram = BuildRow(RowRam, "RAM", $"{_stats.TotalRamGb:0} GB", "Accent");
-            _diskC = BuildRow(RowDiskC, "DISCO", DiskName("C"), "Accent");
-            _diskD = BuildRow(RowDiskD, "DISCO", DiskName("D"), "Accent");
-            if (SystemStats.Disk("D") is null) RowDiskD.Visibility = Visibility.Collapsed;
+            var cpuName = ShortCpu(_stats.CpuName);
+            StatsHost.Children.Add(_cpu = new StatRow("Processador", cpuName));
+            StatsHost.Children.Add(_temp = new StatRow("Temperatura", "do processador"));
+            StatsHost.Children.Add(_gpu = new StatRow("Placa de vídeo", ShortGpu(_stats.GpuName, cpuName)));
+            StatsHost.Children.Add(_ram = new StatRow("Memória", "RAM em uso"));
+            StatsHost.Children.Add(_diskC = new StatRow("Disco C:", "sistema"));
+            if (SystemStats.Disk("D") is not null)
+                StatsHost.Children.Add(_diskD = new StatRow("Disco D:", "projetos e jogos"));
         }
         CloseOthers(_pc!);
         RefreshStats();
         PcPopup.IsOpen = true;
+        Motion.Enter(PcPanel);
         _pc!.LeftAt = DateTime.MaxValue;
     }
 
@@ -411,83 +423,59 @@ public partial class TopBar : Window
     {
         if (_stats is null) return;
         double cpu = _stats.Cpu();
-        Set(_cpu, $"{cpu:0}%", cpu / 100);
+        _cpu!.Update(cpu, $"{cpu:0}%", StatRow.ForLoad(cpu));
 
         double? t = _stats.Temperature();
-        Set(_temp, t is null ? "—" : $"{t:0}°C", t is null ? 0 : Math.Clamp((t.Value - 30) / 60, 0, 1));
+        _temp!.Update(t is null ? double.NaN : Math.Clamp((t.Value - 30) / 60 * 100, 0, 100),
+            t is null ? "—" : $"{t:0}°C", t is null ? Level.Normal : StatRow.ForTemp(t.Value));
 
         double gpu = _stats.Gpu();
-        Set(_gpu, $"{gpu:0}%", gpu / 100);
+        _gpu!.Update(gpu, $"{gpu:0}%", StatRow.ForLoad(gpu));
 
         var (used, total) = _stats.Ram();
-        Set(_ram, $"{used.ToString("0.0", PtBr)} de {total:0} GB", total > 0 ? used / total : 0);
+        double ram = total > 0 ? used / total * 100 : 0;
+        _ram!.Update(ram, $"{used.ToString("0.0", PtBr)} GB", StatRow.ForRam(ram));
 
-        SetDisk(_diskC, "C");
-        if (RowDiskD.Visibility == Visibility.Visible) SetDisk(_diskD, "D");
+        SetDisk(_diskC!, "C");
+        if (_diskD is not null) SetDisk(_diskD, "D");
 
         var upt = SystemStats.Uptime();
-        InfoText.Text = $"Ligado há {(int)upt.TotalHours} h {upt.Minutes} min";
+        InfoText.Text = $"ligado há {(int)upt.TotalHours} h {upt.Minutes} min";
     }
 
-    private static void SetDisk((TextBlock value, ScaleTransform fill) row, string drive)
+    private static void SetDisk(StatRow row, string drive)
     {
         var disk = SystemStats.Disk(drive);
-        if (disk is null) { Set(row, "—", 0); return; }
+        if (disk is null) { row.Update(double.NaN, "—", Level.Normal); return; }
         var (used, total) = disk.Value;
-        Set(row, $"{FormatGb(total - used)} livres", total > 0 ? used / total : 0);
+        double pct = total > 0 ? used / total * 100 : 0;
+        row.Update(pct, $"{pct:0}%", StatRow.ForDisk(pct));
+        row.ToolTip = $"{FormatGb(total - used)} livres de {FormatGb(total)}";
     }
-
-    /// <summary>"C: · 476 GB" (nome da linha do disco).</summary>
-    private static string DiskName(string drive) =>
-        SystemStats.Disk(drive) is { } d ? $"{drive}: · {FormatGb(d.total)}" : $"{drive}:";
 
     /// <summary>"85 GB" ou "1,2 TB".</summary>
     private static string FormatGb(double gb) =>
         gb >= 1000 ? $"{(gb / 1024).ToString("0.0", PtBr)} TB" : $"{gb:0} GB";
 
-    private static void Set((TextBlock value, ScaleTransform fill) row, string text, double pct)
+    /// <summary>"AMD Ryzen 5 5600GT with Radeon Graphics" → "Ryzen 5 5600GT".</summary>
+    private static string ShortCpu(string name)
     {
-        row.value.Text = text;
-        row.fill.ScaleX = Math.Clamp(pct, 0, 1);
+        var s = System.Text.RegularExpressions.Regex.Replace(name, @"\((R|TM)\)|\bCPU\b|\bProcessor\b|\bwith Radeon.*$|@.*$|\d+-Core", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"^(AMD|Intel)\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+", " ").Trim();
+        return s.Length > 0 ? s : name;
     }
 
-    /// <summary>Monta uma linha: CHAVE  nome ........ valor, com a barrinha embaixo.</summary>
-    private (TextBlock, ScaleTransform) BuildRow(Grid g, string key, string name, string brushKey)
+    /// <summary>"AMD Radeon(TM) Graphics" de um 5600G/GT vira "Radeon Vega 7" (o nome que o Windows não diz).</summary>
+    private static string ShortGpu(string name, string cpu)
     {
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(46) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(9) });
-
-        var k = new TextBlock { Text = key, Style = (Style)FindResource("RowKey") };
-        var n = new TextBlock { Text = name, Style = (Style)FindResource("RowName") };
-        var v = new TextBlock { Text = "…", Style = (Style)FindResource("RowValue") };
-        Grid.SetColumn(n, 1);
-        Grid.SetColumn(v, 2);
-
-        var scale = new ScaleTransform(0, 1);
-        var track = new Border
+        var s = System.Text.RegularExpressions.Regex.Replace(name, @"\((R|TM)\)|^(AMD|NVIDIA|Intel\(R\))\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        if (s.Equals("Radeon Graphics", StringComparison.OrdinalIgnoreCase))
         {
-            Height = 5, CornerRadius = new CornerRadius(2.5), VerticalAlignment = VerticalAlignment.Bottom,
-            Background = (Brush)FindResource("Track"),
-            Child = new Border
-            {
-                CornerRadius = new CornerRadius(3),
-                Background = (Brush)FindResource(brushKey),
-                RenderTransform = scale,
-                RenderTransformOrigin = new Point(0, 0.5),
-            },
-        };
-        Grid.SetRow(track, 1);
-        Grid.SetColumn(track, 1);
-        Grid.SetColumnSpan(track, 2);
-
-        g.Children.Add(k);
-        g.Children.Add(n);
-        g.Children.Add(v);
-        g.Children.Add(track);
-        return (v, scale);
+            if (System.Text.RegularExpressions.Regex.IsMatch(cpu, @"\b(5600G|5600GT|5500|5600GE|4600G)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return "Radeon Vega 7";
+            if (System.Text.RegularExpressions.Regex.IsMatch(cpu, @"\b(5700G|5700GE|4700G)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return "Radeon Vega 8";
+        }
+        return s.Length > 0 ? s : name;
     }
 
     // ---------------- Spotify ----------------
@@ -497,15 +485,16 @@ public partial class TopBar : Window
         if (_media is null || !_media.Available || _media.Title.Length == 0)
         {
             Player.Visibility = Visibility.Collapsed;
+            _progressTimer.Stop();
             FitBar();
             return;
         }
         Player.Visibility = Visibility.Visible;
         SongText.Text = _media.Title;
         ArtistText.Text = _media.Artist;
-        ArtistSep.Visibility = ArtistText.Visibility = _media.Artist.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ArtistText.Visibility = _media.Artist.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         FitBar();
-        PlayIcon.Text = _media.Playing ? "" : "";
+        PlayIcon.Data = LineIcon.Geometry(_media.Playing ? "Pause" : "Play");
 
         if (_media.Cover is { } img)
         {
@@ -517,6 +506,7 @@ public partial class TopBar : Window
             Cover.Background = null;
             CoverIcon.Visibility = Visibility.Visible;
         }
+        UpdateProgress();
         if (_spot?.Popup.IsOpen == true) UpdateSpotifyPopup();
     }
 
@@ -529,20 +519,23 @@ public partial class TopBar : Window
 
     private bool _syncing; // evita que a atualização dos sliders mude o volume de volta
     private Slider? _volSlider, _mixMaster;
-    private TextBlock? _volText, _volMuteIcon, _mixMasterText, _mixMasterIcon;
+    private TextBlock? _volText, _mixMasterText;
+    private LineIcon? _volMuteIcon, _mixMasterIcon;
     private StackPanel? _mixApps;
 
-    private static string VolumeGlyph(int vol, bool muted) =>
-        muted ? "" : vol == 0 ? "" : vol < 34 ? "" : vol < 67 ? "" : "";
+    /// <summary>O ícone de som certo para o volume (nome em Theme\Icons.xaml).</summary>
+    private static string VolumeIconName(int vol, bool muted) =>
+        muted || vol == 0 ? "VolumeOff" : vol < 50 ? "VolumeLow" : "Volume";
 
     private void UpdateVolumeIcon()
     {
         int? vol = _audio?.MasterVolume;
         bool muted = _audio?.Muted ?? false;
-        VolIcon.Text = vol is null ? "" : VolumeGlyph(vol.Value, muted);
+        VolIcon.Data = LineIcon.Geometry(vol is null ? "VolumeOff" : VolumeIconName(vol.Value, muted));
         VolIcon.Opacity = vol is null ? 0.4 : 1;
+        VolText.Text = vol is null ? "" : muted ? "mudo" : $"{vol}%";
         VolButton.ToolTip = _vol?.Popup.IsOpen == true || _mixer?.Popup.IsOpen == true ? null
-            : vol is null ? "Sem saída de som" : muted ? "Mudo" : $"Volume {vol}%";
+            : vol is null ? "Sem saída de som" : muted ? "Som no mudo (clique para o mixer)" : "Volume (clique para o mixer de cada app)";
 
         if (_syncing) return;
         _syncing = true;
@@ -550,13 +543,13 @@ public partial class TopBar : Window
         {
             _volSlider.Value = vol ?? 0;
             _volText!.Text = $"{vol ?? 0}%";
-            _volMuteIcon!.Text = VolumeGlyph(vol ?? 0, muted);
+            _volMuteIcon!.Data = LineIcon.Geometry(VolumeIconName(vol ?? 0, muted));
         }
         if (_mixer?.Popup.IsOpen == true && _mixMaster is not null && !_mixMaster.IsMouseCaptureWithin)
         {
             _mixMaster.Value = vol ?? 0;
             _mixMasterText!.Text = $"{vol ?? 0}%";
-            _mixMasterIcon!.Text = VolumeGlyph(vol ?? 0, muted);
+            _mixMasterIcon!.Data = LineIcon.Geometry(VolumeIconName(vol ?? 0, muted));
         }
         _syncing = false;
     }
@@ -570,22 +563,22 @@ public partial class TopBar : Window
     }
 
     /// <summary>Linha "ícone · slider · %" usada no volume e no mixer.</summary>
-    private Grid VolumeRow(out Slider slider, out TextBlock text, out TextBlock icon, Action onMute)
+    private Grid VolumeRow(out Slider slider, out TextBlock text, out LineIcon icon, Action onMute)
     {
         var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(46) });
 
-        icon = new TextBlock { Style = (Style)FindResource("Icon") };
+        icon = LineIcon.Of("Volume", 16);
         var mute = new Button { Style = (Style)FindResource("SmallButton"), Content = icon, ToolTip = "Mudo", Margin = new Thickness(-6, 0, 6, 0) };
         mute.Click += (_, _) => onMute();
 
         slider = new Slider { Style = (Style)FindResource("CylSlider"), VerticalAlignment = VerticalAlignment.Center };
         text = new TextBlock
         {
-            FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("Ink"),
+            FontFamily = Theme.MonoFont, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center, Foreground = Brush("Text"),
         };
         Grid.SetColumn(slider, 1);
         Grid.SetColumn(text, 2);
@@ -601,12 +594,12 @@ public partial class TopBar : Window
         {
             Width = width,
             Elevated = true, // popup: vidro sem desfoque por trás, quase opaco
-            Padding = new Thickness(16, 12, 16, 12),
+            Padding = new Thickness(Theme.Space4),
             Child = content,
         };
         // o popup não herda nada da barra: fonte e cor vão explícitas
         TextElement.SetFontFamily(b, Theme.UiFont);
-        TextElement.SetFontSize(b, 13);
+        TextElement.SetFontSize(b, Theme.TextBody);
         TextElement.SetForeground(b, (Brush)FindResource("Ink"));
         return b;
     }
@@ -616,7 +609,7 @@ public partial class TopBar : Window
         var popup = new Popup
         {
             PlacementTarget = anchor, Placement = PlacementMode.Bottom, VerticalOffset = 12 - Theme.ShadowPad,
-            AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade, StaysOpen = true, Child = GlassBorder.WithShadow(panel),
+            AllowsTransparency = true, PopupAnimation = PopupAnimation.None, StaysOpen = true, Child = GlassBorder.WithShadow(panel),
         };
         var hp = new HoverPopup(popup, anchor, panel, closeMs);
         _popups.Add(hp);
@@ -658,10 +651,10 @@ public partial class TopBar : Window
             var root = new StackPanel();
             root.Children.Add(new TextBlock
             {
-                Text = "Mixer", FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6),
+                Text = "Volume de cada app", FontWeight = FontWeights.Bold, FontSize = Theme.TextTitle, Margin = new Thickness(0, 0, 0, 6),
                 Foreground = (Brush)FindResource("Ink"),
             });
-            root.Children.Add(Caption("GERAL"));
+            root.Children.Add(Section("Som geral"));
             var master = VolumeRow(out _mixMaster, out _mixMasterText, out _mixMasterIcon, () =>
             {
                 _audio.Muted = !_audio.Muted;
@@ -687,11 +680,6 @@ public partial class TopBar : Window
         UpdateVolumeIcon();
     }
 
-    private TextBlock Caption(string text) => new()
-    {
-        Text = text, Style = (Style)FindResource("RowKey"), Margin = new Thickness(0, 4, 0, 0),
-    };
-
     private void FillMixerApps()
     {
         _mixApps!.Children.Clear();
@@ -712,7 +700,7 @@ public partial class TopBar : Window
             ImageSource? img = app.Path is null ? null : Native.SmallIcon(app.Path);
             UIElement pic = img is not null
                 ? new Image { Source = img, Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0) }
-                : new TextBlock { Style = (Style)FindResource("Icon"), FontSize = 13, Text = app.IsSystem ? "" : "", Margin = new Thickness(0, 0, 8, 0), Foreground = (Brush)FindResource("InkSoft") };
+                : WithMargin(LineIcon.Of(app.IsSystem ? "Monitor" : "Music", 15), new Thickness(0, 0, 8, 0));
             DockPanel.SetDock(pic, Dock.Left);
             head.Children.Add(pic);
             head.Children.Add(new TextBlock
@@ -727,7 +715,7 @@ public partial class TopBar : Window
             {
                 int v = app.Volume;
                 text.Text = $"{v}%";
-                icon.Text = VolumeGlyph(v, app.Muted);
+                icon.Data = LineIcon.Geometry(VolumeIconName(v, app.Muted));
             }
             // o botão de mudo de cada app
             ((Button)row.Children[0]).Click += (_, _) => { app.Muted = !app.Muted; Refresh(); };
@@ -744,6 +732,8 @@ public partial class TopBar : Window
 
     // ---------------- cliques ----------------
 
+    private static T WithMargin<T>(T e, Thickness m) where T : FrameworkElement { e.Margin = m; return e; }
+
     private static void Run(string target)
     {
         try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
@@ -757,17 +747,12 @@ public partial class TopBar : Window
     private void Clock_Click(object sender, RoutedEventArgs e) => OpenCalendar();
 
     private void Pin_Click(object sender, RoutedEventArgs e) => SetPinned(PinItem.IsChecked, save: true);
-    private void PinButton_Click(object sender, RoutedEventArgs e) => SetPinned(!_pinned, save: true);
 
     /// <summary>Fixa ou solta a barra; o botão de alfinete e o menu ficam iguais e o estado vai pro config.json.</summary>
     private void SetPinned(bool pinned, bool save)
     {
         _pinned = pinned;
         PinItem.IsChecked = pinned;
-        PinIcon.Text = pinned ? "" : "";
-        PinIcon.Opacity = pinned ? 1 : 0.55;
-        PinIcon.Foreground = (Brush)FindResource(pinned ? "Accent" : "Ink");
-        PinButton.ToolTip = pinned ? "Barra fixa (clique para soltar)" : "Fixar a barra";
         if (save) Config.Pinned = pinned;
         if (_pinned && !_shown) SlideTo(true);
         _dock?.SetPinned(pinned);

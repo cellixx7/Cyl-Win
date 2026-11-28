@@ -35,9 +35,9 @@ public partial class TopBar
             // cabeçalho do mês: nome · ‹ Hoje ›
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
             var nav = new StackPanel { Orientation = Orientation.Horizontal };
-            nav.Children.Add(IconButton("", "Mês anterior", () => ShowMonth(_calMonthShown.AddMonths(-1))));
+            nav.Children.Add(IconButton("ChevronLeft", "Mês anterior", () => ShowMonth(_calMonthShown.AddMonths(-1))));
             nav.Children.Add(TextButton("Hoje", () => { _calSelected = DateTime.Today; ShowMonth(DateTime.Today); }));
-            nav.Children.Add(IconButton("", "Próximo mês", () => ShowMonth(_calMonthShown.AddMonths(1))));
+            nav.Children.Add(IconButton("ChevronRight", "Próximo mês", () => ShowMonth(_calMonthShown.AddMonths(1))));
             DockPanel.SetDock(nav, Dock.Right);
             head.Children.Add(nav);
             _calMonth = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Foreground = Brush("Ink") };
@@ -146,10 +146,10 @@ public partial class TopBar
         ShowAgendaSetup();
         if (_agenda is null || !_agenda.Configured) return;
 
-        string label = _calSelected == DateTime.Today ? "HOJE"
-            : _calSelected == DateTime.Today.AddDays(1) ? "AMANHÃ"
-            : _calSelected.ToString("ddd, d MMM", PtBr).Replace(".", "").ToUpper(PtBr);
-        _calDay.Children.Add(Caption(label));
+        string label = _calSelected == DateTime.Today ? "Hoje"
+            : _calSelected == DateTime.Today.AddDays(1) ? "Amanhã"
+            : Capitalize(_calSelected.ToString("dddd, d 'de' MMMM", PtBr));
+        _calDay.Children.Add(Section(label));
 
         var events = _agenda.OnDay(_calSelected).ToList();
         if (events.Count == 0) _calDay.Children.Add(Soft("Nada marcado."));
@@ -162,7 +162,7 @@ public partial class TopBar
         _calNext!.Children.Clear();
         if (_agenda is null || !_agenda.Configured || _calSelected == DateTime.Today) return;
         var next = _agenda.Upcoming(5).ToList();
-        _calNext.Children.Add(Caption("PRÓXIMOS"));
+        _calNext.Children.Add(Section("Próximos compromissos"));
         if (next.Count == 0) _calNext.Children.Add(Soft("Nada hoje nem amanhã."));
         foreach (var ev in next) _calNext.Children.Add(EventLine(ev, showDay: true));
     }
@@ -176,7 +176,7 @@ public partial class TopBar
     private void ShowAgendaSetup()
     {
         _calSetup!.Children.Clear();
-        _calSetup.Children.Add(Caption("GOOGLE AGENDA"));
+        _calSetup.Children.Add(Section("Google Agenda"));
 
         // ---- conta Google ----
         var account = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 2, 0, 0) };
@@ -278,10 +278,10 @@ public partial class TopBar
     private UIElement CalendarToggle(GoogleCalendar.CalendarInfo cal, bool on, bool byLink)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(new TextBlock
+        row.Children.Add(new LineIcon
         {
-            Style = (Style)FindResource("Icon"), FontSize = 12, Margin = new Thickness(0, 0, 8, 0),
-            Text = on ? "" : "", // caixa marcada / vazia
+            Size = 15, Margin = new Thickness(0, 0, 8, 0),
+            Data = LineIcon.Geometry(on ? "CheckSquare" : "Square"), // caixa marcada / vazia
             Foreground = EventBrush(new AgendaEvent("", default, default, false, "", "") { Color = cal.Color }),
         });
         row.Children.Add(new TextBlock
@@ -514,7 +514,7 @@ public partial class TopBar
         var top = new DockPanel();
         UIElement pic = n.Icon is not null
             ? new Image { Source = n.Icon, Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0) }
-            : new TextBlock { Style = (Style)FindResource("Icon"), FontSize = 13, Text = "", Margin = new Thickness(0, 0, 8, 0), Foreground = Brush("InkSoft") };
+            : new LineIcon { Data = LineIcon.Geometry("Bell"), Size = 15, Margin = new Thickness(0, 0, 8, 0), Foreground = Brush("TextSoft") };
         DockPanel.SetDock(pic, Dock.Left);
         var when = new TextBlock { Text = Relative(n.When), FontSize = 11, Foreground = Brush("InkSoft"), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(when, Dock.Right);
@@ -593,12 +593,12 @@ public partial class TopBar
         Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Brush("InkSoft"), FontSize = size, Margin = new Thickness(0, 5, 0, 0),
     };
 
-    private Button IconButton(string glyph, string tip, Action click)
+    private Button IconButton(string icon, string tip, Action click, bool filled = false)
     {
         var b = new Button
         {
             Style = (Style)FindResource("SmallButton"), ToolTip = tip,
-            Content = new TextBlock { Style = (Style)FindResource("Icon"), FontSize = 11, Text = glyph },
+            Content = LineIcon.Of(icon, 15, filled),
         };
         b.Click += (_, _) => click();
         return b;

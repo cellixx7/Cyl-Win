@@ -33,6 +33,13 @@ public class GlassBorder : Border
         SnapsToDevicePixels = true;
     }
 
+    // a ilha muda de largura sem o WPF redesenhar o fundo sozinho (Border só redesenha no arranjo dele)
+    protected override void OnRenderSizeChanged(SizeChangedInfo info)
+    {
+        base.OnRenderSizeChanged(info);
+        InvalidateVisual();
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         var r = new Rect(RenderSize);
@@ -76,10 +83,36 @@ internal sealed class ShadowWindow : Window
     private const double Pad = 64;
     private readonly Window _owner;
     private readonly double _offsetY;
+    private readonly Func<IEnumerable<Rect>>? _parts;
+    private readonly Canvas? _canvas;
+    private readonly double _radius;
+    private readonly bool _modal;
 
-    public ShadowWindow(Window owner, double radius, bool modal = false)
+    /// <summary>
+    /// parts: as peças da dona que têm sombra (retângulos relativos à janela dona, em DIP),
+    /// para janelas com mais de uma superfície (a barra de 3 ilhas). Sem parts, a janela inteira.
+    /// </summary>
+    public ShadowWindow(Window owner, double radius, bool modal = false, Func<IEnumerable<Rect>>? parts = null)
+        : this(owner, radius, modal)
+    {
+        if (parts is null) return;
+        _parts = parts;
+        _canvas = new Canvas();
+        Content = _canvas;
+    }
+
+    private Border Piece() => new()
+    {
+        CornerRadius = new CornerRadius(_radius), Background = Theme.Brush("ShadowInk"),
+        Opacity = _modal ? Theme.ModalShadowOpacity : Theme.ShadowOpacity,
+        Effect = new BlurEffect { Radius = _modal ? Theme.ModalShadowBlur : Theme.ShadowBlur, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Performance },
+    };
+
+    private ShadowWindow(Window owner, double radius, bool modal)
     {
         _owner = owner;
+        _radius = radius;
+        _modal = modal;
         _offsetY = modal ? Theme.ModalShadowY : Theme.ShadowY;
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -120,6 +153,22 @@ internal sealed class ShadowWindow : Window
         Top = t - Pad + _offsetY;
         Width = w + Pad * 2;
         Height = h + Pad * 2;
+        if (_parts is not null && _canvas is not null)
+        {
+            var rects = _parts().Where(r => r.Width > 1 && r.Height > 1).ToList();
+            while (_canvas.Children.Count < rects.Count) _canvas.Children.Add(Piece());
+            for (int i = 0; i < _canvas.Children.Count; i++)
+            {
+                var b = (Border)_canvas.Children[i];
+                if (i >= rects.Count) { b.Visibility = Visibility.Collapsed; continue; }
+                var r = rects[i];
+                b.Visibility = Visibility.Visible;
+                Canvas.SetLeft(b, Pad + r.X + 2);
+                Canvas.SetTop(b, Pad + r.Y + 2);
+                b.Width = Math.Max(0, r.Width - 4);
+                b.Height = Math.Max(0, r.Height - 4);
+            }
+        }
         if (!IsVisible) Show();
         // logo atrás da dona
         var me = new WindowInteropHelper(this).Handle;
