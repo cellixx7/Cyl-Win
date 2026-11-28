@@ -95,8 +95,8 @@
 
   <!-- ===== tipografia: 11 / 12 / 13 / 14 / 16 / 22 · pesos 400 / 600 / 700 ===== -->
   <!-- Space Grotesk e JetBrains Mono vêm embutidas (Theme\Fonts, licença OFL). Se não carregarem,
-       o WPF cai para Segoe UI / Consolas. Space Grotesk não tem SemiBold estático oficial:
-       no texto de interface, o peso 600 sai com o arquivo Bold (700). -->
+       o WPF cai para Segoe UI / Consolas. Space Grotesk vem da release 1.1.6 (a última com
+       SemiBold estático em TTF): pesos 400 / 600 / 700 têm cada um o seu arquivo. -->
   <FontFamily x:Key="Font.Ui">/CylWin;component/Theme/Fonts/#Space Grotesk, Segoe UI</FontFamily>
   <FontFamily x:Key="Font.Mono">/CylWin;component/Theme/Fonts/#JetBrains Mono, Consolas</FontFamily>
   <FontFamily x:Key="Icons">Segoe MDL2 Assets</FontFamily>
