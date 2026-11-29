@@ -61,6 +61,17 @@ public sealed class Settings
     public double Width { get; set; } = 1320;
     public double Height { get; set; } = 820;
     public bool Maximized { get; set; }
+    /// <summary>O que o X da janela faz: "perguntar" (padrão), "minimizar" (segundo plano, na bandeja) ou "fechar".</summary>
+    public string CloseAction { get; set; } = CloseActions.Ask;
+    /// <summary>O aviso "o Hub continua rodando" na bandeja já apareceu uma vez.</summary>
+    public bool TrayHintShown { get; set; }
+}
+
+public static class CloseActions
+{
+    public const string Ask = "perguntar";
+    public const string Background = "minimizar";
+    public const string Exit = "fechar";
 }
 
 internal static class Config

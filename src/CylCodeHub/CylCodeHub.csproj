@@ -7,7 +7,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>CylCodeHub</AssemblyName>
     <RootNamespace>CylCodeHub</RootNamespace>
-    <Version>0.2.3</Version>
+    <Version>0.2.4</Version>
+    <!-- só para o ícone da bandeja (NotifyIcon); os usings globais do Forms saem para não brigar com os do WPF -->
+    <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>icone.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
@@ -21,6 +23,10 @@
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
   </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="EasyWindowsTerminalControl" Version="1.0.38" />
   </ItemGroup>

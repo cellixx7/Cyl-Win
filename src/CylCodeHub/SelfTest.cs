@@ -22,7 +22,9 @@ internal static class SelfTest
         void L(string s) { log.AppendLine($"{DateTime.Now:HH:mm:ss.fff} {s}"); }
         var p = hub.OpenProject(folder);
         string mode = Environment.GetEnvironmentVariable("CYLHUB_TESTE_MODO") ?? (Environment.GetEnvironmentVariable("CYLHUB_TESTE_ORQ") == "1" ? "orq" : "");
-        bool orqMode = mode.Length > 0 && mode is not ("retomar" or "foco");
+        bool orqMode = mode.Length > 0 && mode is not ("retomar" or "foco" or "bandeja");
+        bool trayMode = mode == "bandeja";
+        int trayStep = 0; double trayAt = 0; DateTime statusBefore = default;
         AgentSession s;
         if (orqMode)
         {
@@ -75,6 +77,39 @@ internal static class SelfTest
                 Dispatcher.CurrentDispatcher.BeginInvoke(() => { d.CloseStdinToApp(); ((Microsoft.Terminal.Wpf.ITerminalConnection)d).WriteInput("\x1b[I"); });
                 Dispatcher.CurrentDispatcher.BeginInvoke(() => L("Hub continua de pé depois da escrita"), DispatcherPriority.Background);
             }
+            // "bandeja": X em "minimizar" esconde e mantém tudo rodando; "perguntar" mostra o painel;
+            // "fechar" pelo "Sair" da bandeja encerra (o pid do claude vai no relatório para conferir de fora)
+            string status = Path.Combine(Config.RunDir, "status.json");
+            if (trayMode && shot2 && trayStep == 0)
+            {
+                trayStep = 1; trayAt = sw.Elapsed.TotalSeconds;
+                statusBefore = File.Exists(status) ? File.GetLastWriteTime(status) : default;
+                w.TestClose(CloseActions.Background);
+                L($"X em minimizar: janela visível={w.IsVisible}, bandeja={w.TestTrayVisible}, claude={s.State}, pid={s.Pid}");
+            }
+            if (trayMode && trayStep == 1 && sw.Elapsed.TotalSeconds > trayAt + 6)
+            {
+                trayStep = 2;
+                bool alive = false;
+                try { using var c = Process.GetProcessById(s.Pid); alive = !c.HasExited; } catch { }
+                bool port = File.Exists(Path.Combine(Config.RunDir, "hub.json"));
+                L($"6 s em segundo plano: claude vivo={alive}, hub.json={port}, status.json={File.Exists(status)} (regravado={(File.Exists(status) && File.GetLastWriteTime(status) > statusBefore)})");
+                w.TestShow();
+                L($"reaberto pela bandeja: janela visível={w.IsVisible}, bandeja={w.TestTrayVisible}");
+                w.TestClose(CloseActions.Ask);
+                L($"X em perguntar: janela visível={w.IsVisible} (painel aberto, nada encerrado), claude={s.State}");
+                File.WriteAllText(Path.Combine(outDir, "relatorio.txt"), log.ToString());
+            }
+            if (trayMode && trayStep == 2 && sw.Elapsed.TotalSeconds > trayAt + 9)
+            {
+                trayStep = 3; timer.Stop();
+                w.TestClose(CloseActions.Background);
+                L($"de volta à bandeja; agora \"Sair\": pid do claude={s.Pid}");
+                File.WriteAllText(Path.Combine(outDir, "relatorio.txt"), log.ToString());
+                w.TestExitFromTray();
+                return;
+            }
+            if (trayMode) return;
             bool done = mode == "foco" ? poked && sw.Elapsed.TotalSeconds > pokedAt + 3 || sw.Elapsed.TotalSeconds > 120 : (shot2 && sw.Elapsed.TotalSeconds > 20) || s.State == AgentState.Stopped && sw.Elapsed.TotalSeconds > 5 || sw.Elapsed.TotalSeconds > (orqMode ? 300 : 120);
             if (!done) return;
             timer.Stop();

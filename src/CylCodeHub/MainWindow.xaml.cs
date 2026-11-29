@@ -20,6 +20,10 @@ public partial class MainWindow : Window
     private TerminalTile? _focused;
     private readonly DispatcherTimer _memTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private bool _closingConfirmed;
+    /// <summary>Decidiu encerrar de verdade (não esconder na bandeja).</summary>
+    private bool _exiting;
+    private bool _finished;
+    private TrayIcon? _tray;
     private readonly HashSet<(AgentSession, DateTime)> _flashed = new();
 
     private Settings S => Config.Current;
@@ -33,6 +37,8 @@ public partial class MainWindow : Window
         _hub.SessionRemoved += s => Dispatcher.BeginInvoke(() => OnSessionRemoved(s));
         _hub.ApprovalRequested += r => Dispatcher.BeginInvoke(() => ShowApproval(r));
         _hub.OpenFolderRequested += f => Dispatcher.BeginInvoke(() => OpenFromOutside(f));
+        // desligar ou sair do Windows: encerra de verdade, sem perguntar nem ir para a bandeja
+        Application.Current.SessionEnding += (_, _) => { _exiting = true; _closingConfirmed = true; };
 
         Width = S.Width;
         Height = S.Height;
@@ -79,18 +85,147 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        // o X (e o Alt+F4) segue a escolha das Configurações; o "Sair" da bandeja, o desligar do
+        // Windows e o autoteste encerram de verdade
+        if (!_exiting && (App.TestArgs is null || _testClose))
+        {
+            switch (S.CloseAction)
+            {
+                case CloseActions.Background: e.Cancel = true; HideToTray(); return;
+                case CloseActions.Exit: break;
+                default: e.Cancel = true; AskClose(); return;
+            }
+        }
         int running = _hub.RunningCount;
         if (running > 0 && !_closingConfirmed)
         {
             e.Cancel = true;
+            _exiting = false; // se desistir, o próximo X volta a seguir a escolha das Configurações
+            if (!IsVisible) ShowFromTray();
             Confirm($"Fechar o Hub encerra {running} Claude{(running > 1 ? "s" : "")} aberto{(running > 1 ? "s" : "")}. As conversas ficam salvas e dá para retomar depois.",
-                "Fechar o Hub", () => { _closingConfirmed = true; Close(); });
+                "Fechar o Hub", () => { _exiting = true; _closingConfirmed = true; Close(); });
             return;
         }
-        S.Maximized = WindowState == WindowState.Maximized;
-        if (WindowState == WindowState.Normal) { S.Width = Width; S.Height = Height; }
-        _hub.Shutdown();
+        FinishExit();
         base.OnClosing(e);
+    }
+
+    // se o Windows fechar o Hub sem passar pelo Closing (desligar, encerrar sessão), encerra igual
+    protected override void OnClosed(EventArgs e)
+    {
+        FinishExit();
+        base.OnClosed(e);
+    }
+
+    /// <summary>Encerra de verdade: guarda o tamanho da janela, fecha os Claudes, o servidor e o ícone da bandeja.</summary>
+    private void FinishExit()
+    {
+        if (_finished) return;
+        _finished = true;
+        if (IsVisible)
+        {
+            S.Maximized = WindowState == WindowState.Maximized;
+            if (WindowState == WindowState.Normal) { S.Width = Width; S.Height = Height; }
+        }
+        _hub.Shutdown();
+        _tray?.Dispose();
+        _tray = null;
+    }
+
+    // ---------------- segundo plano (bandeja) ----------------
+
+    /// <summary>"Perguntar": o X mostra este painel (com "lembrar minha escolha").</summary>
+    private void AskClose()
+    {
+        if (!IsVisible) ShowFromTray();
+        int running = _hub.RunningCount;
+        string claudes = running == 0 ? "nenhum Claude aberto agora" : $"{running} Claude{(running > 1 ? "s" : "")} aberto{(running > 1 ? "s" : "")}";
+        var content = new StackPanel();
+        content.Children.Add(Text($"Em segundo plano, a janela some e o Hub continua trabalhando ({claudes}): fica um ícone na bandeja, perto do relógio. Clique duas vezes nele para voltar.", true));
+        content.Children.Add(Text("Fechar o programa encerra todos os Claudes. As conversas ficam salvas e dá para retomar depois.", false));
+        var remember = new CheckBox { Content = "Lembrar minha escolha (dá para mudar nas Configurações)", Margin = new Thickness(0, 14, 0, 0) };
+        content.Children.Add(remember);
+
+        Popup? sheet = null;
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        Button soft(string label, Action click)
+        {
+            var b = new Button { Style = Sty("SoftButton"), Content = label, Margin = new Thickness(0, 0, 6, 0) };
+            b.Click += (_, _) => click();
+            return b;
+        }
+        void choose(string action)
+        {
+            sheet!.IsOpen = false;
+            if (remember.IsChecked == true) { S.CloseAction = action; Config.Save(); }
+            if (action == CloseActions.Background) HideToTray();
+            else { _exiting = true; _closingConfirmed = true; Close(); }
+        }
+        bar.Children.Add(soft("Cancelar", () => sheet!.IsOpen = false));
+        bar.Children.Add(soft("Fechar o programa", () => choose(CloseActions.Exit)));
+        bar.Children.Add(Primary("Minimizar para segundo plano", () => choose(CloseActions.Background)));
+        content.Children.Add(bar);
+        sheet = Sheet("Fechar a janela", content, 480, null);
+        _askSheet = sheet;
+    }
+    private Popup? _askSheet;
+
+    /// <summary>Esconde a janela; os Claudes, o servidor MCP e o status.json seguem rodando.</summary>
+    private void HideToTray()
+    {
+        if (WindowState == WindowState.Normal) { S.Width = Width; S.Height = Height; }
+        S.Maximized = WindowState == WindowState.Maximized;
+        Config.Save();
+        if (_askSheet is { IsOpen: true }) _askSheet.IsOpen = false;
+        _askSheet = null;
+        _tray ??= new TrayIcon(ShowFromTray, ExitFromTray);
+        UpdateTrayTip();
+        _tray.Visible = true;
+        Hide();
+        if (!S.TrayHintShown && App.TestArgs is null)
+        {
+            S.TrayHintShown = true;
+            Config.Save();
+            _tray.Balloon("O Cyl Code Hub continua rodando", "Os Claudes seguem trabalhando em segundo plano. Clique duas vezes no ícone para abrir; o menu tem \"Sair\".");
+        }
+        Native.TrimMemory(force: true, trimWorkingSet: true);
+    }
+
+    private void ShowFromTray()
+    {
+        if (_finished) return;
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = S.Maximized ? WindowState.Maximized : WindowState.Normal;
+        if (_tray is not null) _tray.Visible = false;
+        Native.Activate(new WindowInteropHelper(this).Handle);
+        Activate();
+    }
+
+    /// <summary>"Sair" da bandeja: encerra de verdade, como o modo Fechar (pede confirmação se há Claudes abertos).</summary>
+    private void ExitFromTray()
+    {
+        _exiting = true;
+        Close();
+    }
+
+    // só para o autoteste (CYLHUB_TESTE_MODO=bandeja): aperta o X como se fosse a escolha dada
+    private bool _testClose;
+    internal void TestClose(string action)
+    {
+        S.CloseAction = action;
+        _testClose = true;
+        try { Close(); } finally { _testClose = false; }
+    }
+    internal bool TestTrayVisible => _tray?.Visible == true;
+    internal void TestShow() => ShowFromTray();
+    /// <summary>"Sair" da bandeja, já confirmado.</summary>
+    internal void TestExitFromTray() { _closingConfirmed = true; ExitFromTray(); }
+
+    private void UpdateTrayTip()
+    {
+        if (_tray is null) return;
+        int n = _hub.RunningCount;
+        _tray.Tip = $"Cyl Code Hub · {n} Claude{(n == 1 ? "" : "s")} aberto{(n == 1 ? "" : "s")}";
     }
 
     private void UpdateMem()
@@ -101,6 +236,7 @@ public partial class MainWindow : Window
             long mb = p.PrivateMemorySize64 / (1024 * 1024);
             int n = _hub.RunningCount;
             MemText.Text = $"Hub {mb} MB · {n} Claude{(n == 1 ? "" : "s")} aberto{(n == 1 ? "" : "s")}";
+            if (_tray?.Visible == true) UpdateTrayTip();
         }
         catch { }
     }
@@ -108,6 +244,7 @@ public partial class MainWindow : Window
     /// <summary>Outra cópia do Hub (ou o Cyl Win) pediu para abrir uma pasta.</summary>
     private void OpenFromOutside(string folder)
     {
+        if (!IsVisible) ShowFromTray();
         Native.Activate(new WindowInteropHelper(this).Handle);
         Activate();
         if (folder.Length > 0 && Directory.Exists(folder))
@@ -309,7 +446,7 @@ public partial class MainWindow : Window
         if (!_renderTimer.IsEnabled) _renderTimer.Start();
         // janela no fundo: pisca na barra de tarefas quando alguém precisa de você ou o orquestrador respondeu
         if (!IsActive && (s.State == AgentState.NeedsYou || (s.State == AgentState.Done && s.Info.Orchestrator)) && _flashed.Add((s, s.StateSince)))
-            FlashTaskbar();
+            FlashTaskbar(s.State == AgentState.NeedsYou ? $"{s.Info.Name} precisa de você." : "O orquestrador respondeu.");
     }
 
     private void OnSessionRemoved(AgentSession s)
@@ -703,12 +840,18 @@ public partial class MainWindow : Window
         Approvals.Children.Add(box);
         r.Answer.Task.ContinueWith(_ => Dispatcher.BeginInvoke(() => Approvals.Children.Remove(box)));
         if (_project != r.Project) Select(r.Project);
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-        FlashTaskbar();
+        if (IsVisible && WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        FlashTaskbar($"{r.Project.Name}: o orquestrador pede para abrir mais um trabalhador. Clique para responder.");
     }
 
-    private void FlashTaskbar()
+    /// <summary>Pisca na barra de tarefas; em segundo plano (janela escondida), mostra um balão na bandeja.</summary>
+    private void FlashTaskbar(string hint)
     {
+        if (!IsVisible)
+        {
+            _tray?.Balloon("Cyl Code Hub", hint, ShowFromTray);
+            return;
+        }
         try
         {
             var info = new FLASHWINFO { cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<FLASHWINFO>(), hwnd = new WindowInteropHelper(this).Handle, dwFlags = 3 | 12, uCount = 5 };
@@ -742,6 +885,9 @@ public partial class MainWindow : Window
         content.Children.Add(Stepper("O orquestrador abre sem perguntar até", "trabalhador(es)", () => s.AutoLimit, v => s.AutoLimit = v, 0, 10));
         content.Children.Add(Stepper("No máximo", "Claudes abertos ao mesmo tempo (cada um usa 150 a 250 MB)", () => s.MaxRunning, v => s.MaxRunning = v, 1, 16));
         content.Children.Add(Stepper("Fonte do terminal", "pt", () => s.FontSize, v => s.FontSize = v, 9, 20));
+        content.Children.Add(Label("Ao fechar a janela (X)"));
+        content.Children.Add(Chips(CloseOptions, () => s.CloseAction is CloseActions.Background or CloseActions.Exit ? s.CloseAction : CloseActions.Ask, v => s.CloseAction = v));
+        content.Children.Add(Text("Em segundo plano, a janela some e os Claudes continuam rodando; o Hub fica na bandeja, perto do relógio (clique duplo abre, o menu tem \"Sair\").", false));
         var notify = new CheckBox { Content = "Avisar o orquestrador sozinho quando um trabalhador terminar", IsChecked = s.NotifyOrchestrator, Margin = new Thickness(0, 12, 0, 0) };
         notify.Click += (_, _) => s.NotifyOrchestrator = notify.IsChecked == true;
         content.Children.Add(notify);
@@ -758,7 +904,8 @@ public partial class MainWindow : Window
     }
 
     private static readonly (string, string)[] Models = { ("", "Padrão"), ("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku") };
-    private static readonly (string, string)[] Permissions = { ("", "Padrão"), ("manual", "Perguntar tudo"), ("acceptEdits", "Aceitar edições"), ("auto", "Auto"), ("plan", "Planejar") };
+    private static readonly (string, string)[] CloseOptions = { (CloseActions.Ask, "Perguntar"), (CloseActions.Background, "Minimizar para segundo plano"), (CloseActions.Exit, "Fechar o programa") };
+    private static readonly (string, string)[] Permissions ={ ("", "Padrão"), ("manual", "Perguntar tudo"), ("acceptEdits", "Aceitar edições"), ("auto", "Auto"), ("plan", "Planejar") };
 
     // ---------------- peças da interface ----------------
 
