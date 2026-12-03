@@ -22,7 +22,7 @@ internal static class SelfTest
         void L(string s) { log.AppendLine($"{DateTime.Now:HH:mm:ss.fff} {s}"); }
         var p = hub.OpenProject(folder);
         string mode = Environment.GetEnvironmentVariable("CYLHUB_TESTE_MODO") ?? (Environment.GetEnvironmentVariable("CYLHUB_TESTE_ORQ") == "1" ? "orq" : "");
-        bool orqMode = mode.Length > 0 && mode is not ("retomar" or "foco" or "bandeja" or "anexo");
+        bool orqMode = mode.Length > 0 && mode is not ("retomar" or "foco" or "bandeja" or "anexo" or "digitar");
         bool trayMode = mode == "bandeja";
         int trayStep = 0; double trayAt = 0; DateTime statusBefore = default;
         int attachStep = 0; double attachAt = 0; string? savedClip = null;
@@ -114,6 +114,45 @@ internal static class SelfTest
             // "anexo": com o Claude parado no prompt, cola um print, arquivos copiados e um texto de duas
             // linhas pelo Ctrl+V de verdade (teclas simuladas no terminal com foco), tira um print de cada e
             // confere que nada foi enviado (o Claude não volta a trabalhar). O texto do clipboard volta no fim.
+            // "digitar": com o Claude parado no prompt, digita uma frase tecla a tecla (SendInput Unicode no
+            // terminal com foco) e tira prints depois da 1ª letra e no fim, para conferir letra fantasma e
+            // cursor duplicado. Apaga a frase no fim (Ctrl+U não; Esc duas vezes limpa o prompt).
+            if (mode == "digitar" && shot2)
+            {
+                double now = sw.Elapsed.TotalSeconds;
+                const string frase = "Se eu precisar de x coisa me avisa";
+                if (attachStep == 0) { attachStep = 10; attachAt = now; s.Term?.WriteToTerm("\x1b"); }
+                else if (attachStep == 10 && now > attachAt + 2)
+                {
+                    attachStep = 1; attachAt = now;
+                    var tile = tileOf(s);
+                    w.Activate(); Native.Activate(new WindowInteropHelper(w).Handle); tile?.FocusTerminal();
+                    w.Dispatcher.BeginInvoke(() => { L($"foco no terminal={tile?.OwnsWindow(GetFocusedWindow())}"); TypeText(frase[..1]); }, DispatcherPriority.ApplicationIdle);
+                }
+                else if (attachStep == 1 && now > attachAt + 1.5)
+                {
+                    attachStep = 2; attachAt = now;
+                    _ = Burst(w, Path.Combine(outDir, "4-letra"), 12);
+                    Task.Delay(1700).ContinueWith(_ => w.Dispatcher.Invoke(() => TypeText(frase[1..])));
+                }
+                else if (attachStep >= 2 && attachStep < 5 && now > attachAt + 4)
+                {
+                    // três prints no fim, em momentos diferentes do pisca-pisca do cursor
+                    attachStep++; attachAt = now;
+                    if (attachStep == 3) _ = Burst(w, Path.Combine(outDir, "5-frase"), 12);
+                }
+                else if (attachStep == 5 && now > attachAt + 1)
+                {
+                    attachStep = 6; timer.Stop();
+                    Capture(w, Path.Combine(outDir, "6-tela.png"), true); Capture(w, Path.Combine(outDir, "6-printwindow.png"));
+                    Capture(w, Path.Combine(outDir, "6-tela-depois.png"), true);
+                    L($"frase digitada; claude={s.State}");
+                    File.WriteAllText(Path.Combine(outDir, "relatorio.txt"), log.ToString());
+                    hub.RemoveProject(p);
+                    Application.Current.Shutdown();
+                }
+                return;
+            }
             if (mode == "anexo" && shot2)
             {
                 double now = sw.Elapsed.TotalSeconds;
@@ -233,7 +272,34 @@ internal static class SelfTest
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
-    private static void Capture(Window w, string file)
+    /// <summary>Digita como o teclado (SendInput com caracteres Unicode, uma tecla por vez).</summary>
+    private static void TypeText(string text)
+    {
+        foreach (char c in text)
+        {
+            var inputs = new INPUT[2];
+            inputs[0] = new INPUT { type = 1, ki = new KEYBDINPUT { wScan = c, dwFlags = 4 /*UNICODE*/ } };
+            inputs[1] = new INPUT { type = 1, ki = new KEYBDINPUT { wScan = c, dwFlags = 4 | 2 /*KEYUP*/ } };
+            SendInput(2, inputs, Marshal.SizeOf<INPUT>());
+            Thread.Sleep(35);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Explicit, Size = 40)] private struct INPUT { [FieldOffset(0)] public int type; [FieldOffset(8)] public KEYBDINPUT ki; }
+    [DllImport("user32.dll")] private static extern uint SendInput(uint n, INPUT[] inputs, int size);
+
+
+    /// <summary>Rajada de capturas da tela (a cada 120 ms), para pegar o cursor aceso e apagado.</summary>
+    private static async Task Burst(Window w, string prefix, int n)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            Capture(w, $"{prefix}-{i:00}.png", true);
+            await Task.Delay(120);
+        }
+    }
+    private static void Capture(Window w, string file, bool fromScreen = false)
     {
         try
         {
@@ -244,7 +310,8 @@ internal static class SelfTest
             IntPtr mem = CreateCompatibleDC(screen);
             IntPtr bmp = CreateCompatibleBitmap(screen, width, height);
             IntPtr old = SelectObject(mem, bmp);
-            PrintWindow(h, mem, 2 /*PW_RENDERFULLCONTENT*/);
+            if (fromScreen) BitBlt(mem, 0, 0, width, height, screen, r.Left, r.Top, 0x00CC0020 | 0x40000000);
+            else PrintWindow(h, mem, 2 /*PW_RENDERFULLCONTENT*/);
             SelectObject(mem, old);
             var src = Imaging.CreateBitmapSourceFromHBitmap(bmp, IntPtr.Zero, Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
             DeleteObject(bmp); DeleteDC(mem); ReleaseDC(IntPtr.Zero, screen);
@@ -263,6 +330,7 @@ internal static class SelfTest
     [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
     [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr o);
     [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
 
     [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h, out RECT r);

@@ -293,9 +293,10 @@ internal sealed class TerminalTile : Border
     }
 
     /// <summary>
-    /// Escreve o texto na entrada do Claude, sem Enter. O pseudoconsole do Windows 10 descarta as marcas
-    /// de colagem (bracketed paste, conferido no autoteste), então cada \r chegaria como Enter e enviaria
-    /// a mensagem pela metade: as quebras de linha vão como \n (Ctrl+J), que no Claude Code é nova linha.
+    /// Escreve o texto na entrada do Claude, sem Enter. O conhost do Windows 10 descartava as marcas
+    /// de colagem (bracketed paste, conferido no autoteste) e cada \r chegava como Enter, enviando a
+    /// mensagem pela metade: as quebras vão como \n (Ctrl+J), nova linha no Claude Code (testado também
+    /// com o OpenConsole).
     /// </summary>
     public void Insert(string text)
     {

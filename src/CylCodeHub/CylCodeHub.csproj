@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>CylCodeHub</AssemblyName>
     <RootNamespace>CylCodeHub</RootNamespace>
-    <Version>0.2.5</Version>
+    <Version>0.2.6</Version>
     <!-- só para o ícone da bandeja (NotifyIcon); os usings globais do Forms saem para não brigar com os do WPF -->
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>icone.ico</ApplicationIcon>
@@ -29,6 +29,17 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="EasyWindowsTerminalControl" Version="1.0.38" />
+    <!-- mesma versão que o EasyWindowsTerminalControl puxa; aqui só para achar a pasta do pacote -->
+    <PackageReference Include="Microsoft.Windows.Console.ConPTY" Version="1.24.260710001" GeneratePathProperty="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      O conpty.dll procura x64\OpenConsole.exe ao lado dele; sem esse arquivo ele cai no conhost.exe
+      do Windows 10, que é antigo: perde as cores e embaralha o prompt do Claude Code (a 1ª letra
+      digitada some ou fica para trás com o cursor). O .targets do pacote só copia isso em projeto C++.
+    -->
+    <None Include="$(PkgMicrosoft_Windows_Console_ConPTY)\build\native\runtimes\x64\OpenConsole.exe" Link="x64\OpenConsole.exe"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="icone.ico" />
