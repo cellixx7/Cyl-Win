@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     public MainWindow(string? openFolder)
     {
         InitializeComponent();
+        Attachments.Install(() => _tiles.Values);
         _hub = new Hub(Dispatcher);
         _hub.LaunchRequested += (s, prompt) => Dispatcher.BeginInvoke(() => DoLaunch(s, prompt));
         _hub.SessionChanged += s => Dispatcher.BeginInvoke(() => OnSessionChanged(s));
@@ -217,6 +218,7 @@ public partial class MainWindow : Window
         try { Close(); } finally { _testClose = false; }
     }
     internal bool TestTrayVisible => _tray?.Visible == true;
+    internal TerminalTile? TestTile(AgentSession s) => _tiles.TryGetValue(s, out var t) ? t : null;
     internal void TestShow() => ShowFromTray();
     /// <summary>"Sair" da bandeja, já confirmado.</summary>
     internal void TestExitFromTray() { _closingConfirmed = true; ExitFromTray(); }

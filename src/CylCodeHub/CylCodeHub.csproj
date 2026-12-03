@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>CylCodeHub</AssemblyName>
     <RootNamespace>CylCodeHub</RootNamespace>
-    <Version>0.2.4</Version>
+    <Version>0.2.5</Version>
     <!-- só para o ícone da bandeja (NotifyIcon); os usings globais do Forms saem para não brigar com os do WPF -->
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>icone.ico</ApplicationIcon>

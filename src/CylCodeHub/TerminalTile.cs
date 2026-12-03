@@ -44,6 +44,7 @@ internal sealed class TerminalTile : Border
         var head = new DockPanel { Height = 34, Margin = new Thickness(10, 0, 4, 0), LastChildFill = true, Background = Brushes.Transparent };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         _focusBtn = IconButton("Expand", "Ampliar este bloco (duplo clique no cabeçalho também)", () => FocusRequested?.Invoke(this));
+        buttons.Children.Add(IconButton("Clipe", "Anexar arquivos ou imagens (escreve os caminhos no terminal; Ctrl+V com um print e arrastar arquivos também funcionam)", PickFiles));
         buttons.Children.Add(_focusBtn);
         buttons.Children.Add(IconButton("External", "Abrir esta conversa no PowerShell (sai do Hub)", () => PopOutRequested?.Invoke(this)));
         buttons.Children.Add(IconButton("Power", "Fechar o Claude (a conversa fica salva)", () => CloseRequested?.Invoke(this)));
@@ -82,6 +83,20 @@ internal sealed class TerminalTile : Border
         MouseEnter += (_, _) => Fade(true);
         MouseLeave += (_, _) => Fade(false);
         IsVisibleChanged += (_, _) => { if (IsVisible) StartPending(); };
+
+        // arrastar arquivos ou imagens sobre o cabeçalho (sobre o terminal quem recebe é a janela nativa: WM_DROPFILES)
+        AllowDrop = true;
+        DragOver += (_, e) =>
+        {
+            e.Effects = _term is not null && (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Bitmap) || e.Data.GetDataPresent("PNG"))
+                ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        };
+        Drop += (_, e) =>
+        {
+            e.Handled = true;
+            if (_term is not null && Attachments.FromDrop(e.Data) is { } text) Insert(text);
+        };
 
         Refresh();
     }
@@ -208,6 +223,7 @@ internal sealed class TerminalTile : Border
                 try { t.DisconnectConPTYTerm(); } catch { }
                 _body.Children.Clear();
                 _term = null;
+                _termHwnd = IntPtr.Zero;
             }
             // solta o conhost.exe e os pipes do pseudoconsole (senão ficam vivos até o Hub fechar)
             AgentSession.ReleaseTerm(_ptyTerm);
@@ -220,6 +236,75 @@ internal sealed class TerminalTile : Border
     public void FocusTerminal()
     {
         if (_term is { } t) { t.Focus(); Keyboard.Focus(t); }
+    }
+
+    // ---------------- anexos ----------------
+
+    private IntPtr _termHwnd;
+
+    /// <summary>A janela nativa do terminal (o HwndHost dentro do controle), achada uma vez.</summary>
+    private IntPtr TerminalHwnd()
+    {
+        if (_term is null) return IntPtr.Zero;
+        if (_termHwnd != IntPtr.Zero) return _termHwnd;
+        var host = FindHost(_term);
+        if (host is null || host.Handle == IntPtr.Zero) return IntPtr.Zero;
+        _termHwnd = host.Handle;
+        Attachments.AcceptFiles(_termHwnd);
+        return _termHwnd;
+    }
+
+    private static System.Windows.Interop.HwndHost? FindHost(DependencyObject d)
+    {
+        if (d is System.Windows.Interop.HwndHost h) return h;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+            if (FindHost(VisualTreeHelper.GetChild(d, i)) is { } found) return found;
+        return null;
+    }
+
+    /// <summary>A mensagem (tecla, arquivo solto) é da janela do terminal deste bloco?</summary>
+    public bool OwnsWindow(IntPtr hwnd)
+    {
+        var h = TerminalHwnd();
+        return h != IntPtr.Zero && (hwnd == h || Attachments.IsChild(h, hwnd));
+    }
+
+    /// <summary>Ctrl+V: arquivos copiados, print ou texto.</summary>
+    public void PasteFromClipboard()
+    {
+        if (Attachments.FromClipboard() is { } c) Insert(c.text);
+    }
+
+    public void InsertPaths(IEnumerable<string> paths) => Insert(Attachments.Quote(paths));
+
+    /// <summary>Botão de clipe: escolher um ou mais arquivos e escrever os caminhos no terminal.</summary>
+    private void PickFiles()
+    {
+        if (_term is null) return;
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Anexar arquivos para o Claude",
+            Multiselect = true,
+            Filter = "Todos os arquivos|*.*|Imagens|*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp|Documentos|*.pdf;*.txt;*.md;*.csv;*.json",
+            InitialDirectory = Session.Info.Cwd is { Length: > 0 } cwd && System.IO.Directory.Exists(cwd) ? cwd : "",
+        };
+        if (dlg.ShowDialog(Window.GetWindow(this)) == true && dlg.FileNames.Length > 0) InsertPaths(dlg.FileNames);
+        FocusTerminal();
+    }
+
+    /// <summary>
+    /// Escreve o texto na entrada do Claude, sem Enter. O pseudoconsole do Windows 10 descarta as marcas
+    /// de colagem (bracketed paste, conferido no autoteste), então cada \r chegaria como Enter e enviaria
+    /// a mensagem pela metade: as quebras de linha vão como \n (Ctrl+J), que no Claude Code é nova linha.
+    /// </summary>
+    public void Insert(string text)
+    {
+        var term = Session.Term;
+        if (term is null || text.Length == 0) return;
+        text = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        try { term.WriteToTerm(text); }
+        catch (Exception ex) { App.LogError("anexo (escrever)", ex, brief: true); }
+        FocusTerminal();
     }
 
     private void ShowStopped(string? error = null)

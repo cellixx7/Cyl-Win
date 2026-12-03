@@ -22,9 +22,11 @@ internal static class SelfTest
         void L(string s) { log.AppendLine($"{DateTime.Now:HH:mm:ss.fff} {s}"); }
         var p = hub.OpenProject(folder);
         string mode = Environment.GetEnvironmentVariable("CYLHUB_TESTE_MODO") ?? (Environment.GetEnvironmentVariable("CYLHUB_TESTE_ORQ") == "1" ? "orq" : "");
-        bool orqMode = mode.Length > 0 && mode is not ("retomar" or "foco" or "bandeja");
+        bool orqMode = mode.Length > 0 && mode is not ("retomar" or "foco" or "bandeja" or "anexo");
         bool trayMode = mode == "bandeja";
         int trayStep = 0; double trayAt = 0; DateTime statusBefore = default;
+        int attachStep = 0; double attachAt = 0; string? savedClip = null;
+        TerminalTile? tileOf(AgentSession x) => w.TestTile(x);
         AgentSession s;
         if (orqMode)
         {
@@ -109,6 +111,69 @@ internal static class SelfTest
                 w.TestExitFromTray();
                 return;
             }
+            // "anexo": com o Claude parado no prompt, cola um print, arquivos copiados e um texto de duas
+            // linhas pelo Ctrl+V de verdade (teclas simuladas no terminal com foco), tira um print de cada e
+            // confere que nada foi enviado (o Claude não volta a trabalhar). O texto do clipboard volta no fim.
+            if (mode == "anexo" && shot2)
+            {
+                double now = sw.Elapsed.TotalSeconds;
+                if (attachStep == 0)
+                {
+                    // fecha algum aviso do Claude Code que esteja na frente do prompt
+                    attachStep = 10; attachAt = now;
+                    s.Term?.WriteToTerm("\x1b");
+                }
+                else if (attachStep == 10 && now > attachAt + 2)
+                {
+                    attachStep = 1; attachAt = now;
+                    try { savedClip = Clipboard.ContainsText() ? Clipboard.GetText() : null; } catch { }
+                    Directory.CreateDirectory(Path.Combine(outDir, "arquivos"));
+                    File.WriteAllText(Path.Combine(outDir, "arquivos", "nota um.txt"), "um");
+                    File.WriteAllText(Path.Combine(outDir, "arquivos", "nota2.md"), "dois");
+                    var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(64, 32, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                    var dv = new System.Windows.Media.DrawingVisual();
+                    using (var dc = dv.RenderOpen()) dc.DrawRectangle(System.Windows.Media.Brushes.MediumPurple, null, new Rect(0, 0, 64, 32));
+                    bmp.Render(dv);
+                    Clipboard.SetImage(bmp);
+                    int before = Directory.Exists(Attachments.Dir) ? Directory.GetFiles(Attachments.Dir).Length : 0;
+                    L($"clipboard com imagem; anexos antes: {before}");
+                    PressCtrlV(w, tileOf(s), L);
+                }
+                else if (attachStep == 1 && now > attachAt + 3)
+                {
+                    attachStep = 2; attachAt = now;
+                    var last = Directory.Exists(Attachments.Dir) ? new DirectoryInfo(Attachments.Dir).GetFiles("*.png").OrderByDescending(f => f.LastWriteTime).FirstOrDefault() : null;
+                    L($"imagem salva: {last?.FullName ?? "NENHUMA"} ({last?.Length ?? 0} bytes); claude={s.State}");
+                    Capture(w, Path.Combine(outDir, "4-imagem.png"));
+                    var list = new System.Collections.Specialized.StringCollection
+                    {
+                        Path.Combine(outDir, "arquivos", "nota um.txt"), Path.Combine(outDir, "arquivos", "nota2.md"),
+                    };
+                    Clipboard.SetFileDropList(list);
+                    L("clipboard com 2 arquivos");
+                    PressCtrlV(w, tileOf(s), L);
+                }
+                else if (attachStep == 2 && now > attachAt + 3)
+                {
+                    attachStep = 3; attachAt = now;
+                    L($"depois dos arquivos: claude={s.State}");
+                    Capture(w, Path.Combine(outDir, "5-arquivos.png"));
+                    Clipboard.SetText("linha um do texto colado\r\nlinha dois do texto colado");
+                    L("clipboard com texto de 2 linhas");
+                    PressCtrlV(w, tileOf(s), L);
+                }
+                else if (attachStep == 3 && now > attachAt + 4)
+                {
+                    attachStep = 4; timer.Stop();
+                    L($"depois do texto: claude={s.State} (Done/Idle = nada foi enviado)");
+                    Capture(w, Path.Combine(outDir, "6-texto.png"));
+                    try { if (savedClip is not null) Clipboard.SetText(savedClip); else Clipboard.Clear(); } catch { }
+                    File.WriteAllText(Path.Combine(outDir, "relatorio.txt"), log.ToString());
+                    hub.RemoveProject(p);
+                    Application.Current.Shutdown();
+                }
+                return;
+            }
             if (trayMode) return;
             bool done = mode == "foco" ? poked && sw.Elapsed.TotalSeconds > pokedAt + 3 || sw.Elapsed.TotalSeconds > 120 : (shot2 && sw.Elapsed.TotalSeconds > 20) || s.State == AgentState.Stopped && sw.Elapsed.TotalSeconds > 5 || sw.Elapsed.TotalSeconds > (orqMode ? 300 : 120);
             if (!done) return;
@@ -132,6 +197,41 @@ internal static class SelfTest
         };
         timer.Start();
     }
+
+    /// <summary>
+    /// Ctrl+V de verdade: põe a janela na frente, foca o terminal e aperta as teclas (SendInput), para o
+    /// teste passar pelo mesmo caminho do usuário (a mensagem chega na janela nativa do terminal).
+    /// </summary>
+    private static void PressCtrlV(Window w, TerminalTile? tile, Action<string> log)
+    {
+        if (tile is null) { log("sem bloco"); return; }
+        var h = new WindowInteropHelper(w).Handle;
+        w.Activate();
+        Native.Activate(h);
+        tile.FocusTerminal();
+        w.Dispatcher.BeginInvoke(() =>
+        {
+            var fg = GetForegroundWindow();
+            var focus = GetFocusedWindow();
+            log($"janela na frente={fg == h}, foco no terminal={tile.OwnsWindow(focus)}");
+            keybd_event(0x11, 0, 0, UIntPtr.Zero);          // Ctrl
+            keybd_event(0x56, 0, 0, UIntPtr.Zero);          // V
+            keybd_event(0x56, 0, 2, UIntPtr.Zero);
+            keybd_event(0x11, 0, 2, UIntPtr.Zero);
+        }, DispatcherPriority.ApplicationIdle);
+    }
+
+    private static IntPtr GetFocusedWindow()
+    {
+        var info = new GUITHREADINFO { cbSize = Marshal.SizeOf<GUITHREADINFO>() };
+        return GetGUIThreadInfo(0, ref info) ? info.hwndFocus : IntPtr.Zero;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GUITHREADINFO { public int cbSize, flags; public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret; public RECT rcCaret; }
+    [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
     private static void Capture(Window w, string file)
     {
