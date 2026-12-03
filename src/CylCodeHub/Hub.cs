@@ -79,7 +79,7 @@ internal sealed class Hub
                 foreach (var a in agents)
                 {
                     string model = a.Info.Model ?? (a.Info.Orchestrator ? S.OrchestratorModel : S.WorkerModel) ?? "";
-                    long max = a.ContextTokens > 200_000 || model.Contains("1m", StringComparison.OrdinalIgnoreCase) ? 1_000_000 : 200_000;
+                    long max = ContextMax(a);
                     list.Add(new JsonObject
                     {
                         ["name"] = a.Info.Name,
@@ -118,6 +118,14 @@ internal sealed class Hub
 
     private string? _lastStatus;
     private int _statusFails;
+
+    /// <summary>Tamanho da memória da conversa: 1 milhão nos modelos "1m" (ou se já passou de 200 mil), senão 200 mil.</summary>
+    public static long ContextMax(AgentSession a)
+    {
+        var s = Config.Current;
+        string model = a.Info.Model ?? (a.Info.Orchestrator ? s.OrchestratorModel : s.WorkerModel) ?? "";
+        return a.ContextTokens > 200_000 || model.Contains("1m", StringComparison.OrdinalIgnoreCase) ? 1_000_000 : 200_000;
+    }
 
     public AgentSession? Find(string agentId) => Sessions.FirstOrDefault(s => s.Info.Id == agentId);
     public IEnumerable<AgentSession> Of(ProjectInfo p) => Sessions.Where(s => s.Project == p);

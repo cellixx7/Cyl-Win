@@ -320,6 +320,15 @@ internal sealed class AgentSession
     private bool _usageBusy, _usageAgain;
 
     /// <summary>
+    /// Lê o consumo do histórico agora (a lateral "Consumo" pede ao abrir um projeto: Claudes parados
+    /// desde que o Hub abriu ainda não leram o deles). Só na thread da interface.
+    /// </summary>
+    public void RefreshUsage()
+    {
+        if (Tokens == 0 && TranscriptPath is not null) QueueUsage();
+    }
+
+    /// <summary>
     /// Pede uma leitura do consumo em segundo plano (o histórico pode ter dezenas de MB e a tela não
     /// pode travar). Pedidos que chegam durante uma leitura viram uma leitura só, logo depois.
     /// Chamado só na thread da interface.

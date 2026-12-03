@@ -22,7 +22,7 @@ internal static class SelfTest
         void L(string s) { log.AppendLine($"{DateTime.Now:HH:mm:ss.fff} {s}"); }
         var p = hub.OpenProject(folder);
         string mode = Environment.GetEnvironmentVariable("CYLHUB_TESTE_MODO") ?? (Environment.GetEnvironmentVariable("CYLHUB_TESTE_ORQ") == "1" ? "orq" : "");
-        bool orqMode = mode.Length > 0 && mode is not ("retomar" or "foco" or "bandeja" or "anexo" or "digitar");
+        bool orqMode = mode.Length > 0 && mode is not ("retomar" or "foco" or "bandeja" or "anexo" or "digitar" or "consumo");
         bool trayMode = mode == "bandeja";
         int trayStep = 0; double trayAt = 0; DateTime statusBefore = default;
         int attachStep = 0; double attachAt = 0; string? savedClip = null;
@@ -147,6 +147,56 @@ internal static class SelfTest
                     Capture(w, Path.Combine(outDir, "6-tela.png"), true); Capture(w, Path.Combine(outDir, "6-printwindow.png"));
                     Capture(w, Path.Combine(outDir, "6-tela-depois.png"), true);
                     L($"frase digitada; claude={s.State}");
+                    File.WriteAllText(Path.Combine(outDir, "relatorio.txt"), log.ToString());
+                    hub.RemoveProject(p);
+                    Application.Current.Shutdown();
+                }
+                return;
+            }
+            // "consumo": com o Claude já tendo respondido (tokens lidos do histórico), tira print da lateral,
+            // fixa o painel pelo alfinete, tira print dele fechado e aberto, desafixa e confere que a janela
+            // sumiu; por fim fecha o projeto para ver o texto de "abra um projeto"
+            if (mode == "consumo" && shot2)
+            {
+                double now = sw.Elapsed.TotalSeconds;
+                if (attachStep == 0) { attachStep = 1; attachAt = now; }
+                else if (attachStep == 1 && now > attachAt + 3)
+                {
+                    attachStep = 2; attachAt = now;
+                    var plan = PlanUsage.Last;
+                    L($"tokens do projeto: {hub.Of(p).Sum(x => x.Tokens)} ({string.Join(", ", hub.Of(p).Select(x => $"{x.Info.Name}={x.Tokens}"))})");
+                    L($"plano: 5h={plan?.FiveHour?.Now.ToString("0") ?? "-"}% semana={plan?.Week?.Now.ToString("0") ?? "-"}% problema={PlanUsage.Problem ?? "nenhum"}");
+                    Capture(w, Path.Combine(outDir, "4-lateral.png"));
+                    w.TestPin();
+                    L($"alfinete: painel aberto={w.TestWidget?.IsVisible}, fixado no config={Config.Current.UsageWidgetPinned}");
+                }
+                else if (attachStep == 2 && now > attachAt + 2)
+                {
+                    attachStep = 3; attachAt = now;
+                    if (w.TestWidget is { } ww)
+                    {
+                        L($"painel: {ww.ActualWidth:0}x{ww.ActualHeight:0} em {ww.Left:0},{ww.Top:0}, topmost={ww.Topmost}");
+                        Capture(ww, Path.Combine(outDir, "5-painel.png"), true);
+                        Capture(w, Path.Combine(outDir, "5-lateral-fixado.png"));
+                        ww.SetExpanded(true);
+                    }
+                }
+                else if (attachStep == 3 && now > attachAt + 2)
+                {
+                    attachStep = 4; attachAt = now;
+                    if (w.TestWidget is { } ww)
+                    {
+                        L($"painel aberto: {ww.ActualWidth:0}x{ww.ActualHeight:0}");
+                        Capture(ww, Path.Combine(outDir, "6-painel-aberto.png"), true);
+                    }
+                    w.TestPin();
+                    L($"alfinete de novo: painel={(w.TestWidget is null ? "fechado" : "ainda aberto")}, fixado no config={Config.Current.UsageWidgetPinned}");
+                    w.TestSelect(null);
+                }
+                else if (attachStep == 4 && now > attachAt + 1.5)
+                {
+                    attachStep = 5; timer.Stop();
+                    Capture(w, Path.Combine(outDir, "7-sem-projeto.png"));
                     File.WriteAllText(Path.Combine(outDir, "relatorio.txt"), log.ToString());
                     hub.RemoveProject(p);
                     Application.Current.Shutdown();

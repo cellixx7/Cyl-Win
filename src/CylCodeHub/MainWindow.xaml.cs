@@ -60,13 +60,16 @@ public partial class MainWindow : Window
             foreach (var s in _hub.Sessions) EnsureTile(s);
             Select(start);
             Native.TrimMemory(true, trimWorkingSet: true);
+            PlanUsage.Start(Dispatcher);
+            if (S.UsageWidgetPinned && App.TestArgs is null) ShowWidget();
             if (App.TestArgs is { } ta) SelfTest.Run(this, _hub, ta.folder, ta.output);
         };
+        PlanUsage.Changed += RenderUsage;
         Deactivated += (_, _) => Native.TrimMemory();
         // só guarda os estados que ainda valem (antes a lista crescia para sempre)
         Activated += (_, _) => _flashed.RemoveWhere(x => x.Item1.StateSince != x.Item2);
 
-        _memTimer.Tick += (_, _) => UpdateMem();
+        _memTimer.Tick += (_, _) => { UpdateMem(); if (IsVisible) RenderUsage(); };
         _memTimer.Start();
         UpdateMem();
     }
@@ -128,6 +131,8 @@ public partial class MainWindow : Window
             S.Maximized = WindowState == WindowState.Maximized;
             if (WindowState == WindowState.Normal) { S.Width = Width; S.Height = Height; }
         }
+        _widget?.Close();
+        _widget = null;
         _hub.Shutdown();
         _tray?.Dispose();
         _tray = null;
@@ -200,6 +205,8 @@ public partial class MainWindow : Window
         if (_tray is not null) _tray.Visible = false;
         Native.Activate(new WindowInteropHelper(this).Handle);
         Activate();
+        PlanUsage.Poke();
+        RenderUsage();
     }
 
     /// <summary>"Sair" da bandeja: encerra de verdade, como o modo Fechar (pede confirmação se há Claudes abertos).</summary>
@@ -272,7 +279,79 @@ public partial class MainWindow : Window
         RenderAgents();
         RenderHeader();
         Layout();
+        if (p is not null) foreach (var s in _hub.Of(p)) s.RefreshUsage();
+        RenderUsage();
     }
+
+    // ---------------- consumo ----------------
+
+    private UsageWidget? _widget;
+    private string _usageSig = "";
+
+    /// <summary>
+    /// A seção "Consumo" da lateral: os tokens que os Claudes do projeto aberto gastaram (somados do
+    /// histórico de cada um) e os anéis do plano. Só troca o que mudou (chamado a cada hook e a cada 5 s).
+    /// </summary>
+    private void RenderUsage()
+    {
+        UIElement project;
+        if (_project is null)
+            project = new TextBlock { Text = "Abra um projeto para ver o consumo.", Foreground = Res("InkFaint"), FontSize = Theme.TextSmall, TextWrapping = TextWrapping.Wrap };
+        else
+        {
+            var all = _hub.Of(_project).ToList();
+            long tokens = all.Sum(s => s.Tokens);
+            int used = all.Count(s => s.Tokens > 0);
+            var box = new StackPanel { Background = Brushes.Transparent, ToolTip = "Tokens gastos nas conversas dos Claudes deste projeto (entrada nova, saída e escrita de cache), lidos do histórico de cada um." };
+            box.Children.Add(new TextBlock { Text = UsageView.TokensText(tokens), FontFamily = Theme.MonoFont, FontSize = Theme.TextTitle, FontWeight = FontWeights.SemiBold });
+            box.Children.Add(new TextBlock
+            {
+                Text = used == 0 ? "Nenhum Claude deste projeto gastou tokens ainda"
+                    : $"{_project.Name} · somando {used} Claude{(used == 1 ? "" : "s")}",
+                FontSize = Theme.TextCaption, Foreground = Res("InkFaint"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0),
+            });
+            project = box;
+        }
+        var rings = UsageView.SidebarRings();
+        string sig = UsageView.Signature(new object[] { project, rings });
+        if (sig == _usageSig) return;
+        _usageSig = sig;
+        ProjectUsage.Content = project;
+        PlanRings.Content = rings;
+    }
+
+    private void Pin_Click(object? sender, RoutedEventArgs? e)
+    {
+        if (_widget is not null) HideWidget();
+        else ShowWidget();
+    }
+
+    private void ShowWidget()
+    {
+        if (_widget is not null) return;
+        _widget = new UsageWidget(_hub, p => { ShowFromTray(); Select(p); }, HideWidget);
+        _widget.Show();
+        S.UsageWidgetPinned = true;
+        Config.Save();
+        PinButton.Background = Res("Selected");
+        PinButton.Foreground = Res("Accent");
+        PinButton.ToolTip = "Desafixar o painel de consumo";
+    }
+
+    private void HideWidget()
+    {
+        _widget?.Close();
+        _widget = null;
+        S.UsageWidgetPinned = false;
+        Config.Save();
+        PinButton.ClearValue(BackgroundProperty);
+        PinButton.ClearValue(ForegroundProperty);
+        PinButton.ToolTip = "Fixar o painel de consumo por cima das outras janelas";
+    }
+
+    internal UsageWidget? TestWidget => _widget;
+    internal void TestPin() => Pin_Click(null, null);
+    internal void TestSelect(ProjectInfo? p) => Select(p);
 
     private void RenderHeader()
     {
@@ -439,7 +518,7 @@ public partial class MainWindow : Window
             _renderTimer.Tick += (_, _) =>
             {
                 _renderTimer.Stop();
-                if (_renderCurrent) { _renderCurrent = false; RenderAgents(); RenderHeader(); }
+                if (_renderCurrent) { _renderCurrent = false; RenderAgents(); RenderHeader(); RenderUsage(); }
                 RenderProjects();
                 Layout();
                 UpdateMem();
@@ -461,6 +540,7 @@ public partial class MainWindow : Window
         RenderAgents();
         RenderProjects();
         Layout();
+        RenderUsage();
     }
 
     private void ToggleFocus(TerminalTile t)

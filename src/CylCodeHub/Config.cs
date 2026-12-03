@@ -65,6 +65,11 @@ public sealed class Settings
     public string CloseAction { get; set; } = CloseActions.Ask;
     /// <summary>O aviso "o Hub continua rodando" na bandeja já apareceu uma vez.</summary>
     public bool TrayHintShown { get; set; }
+    /// <summary>O painel de consumo está fixado (janelinha por cima das outras); volta fixado ao abrir o Hub.</summary>
+    public bool UsageWidgetPinned { get; set; }
+    /// <summary>Onde o painel de consumo fixado estava (null = canto superior direito).</summary>
+    public double? UsageWidgetLeft { get; set; }
+    public double? UsageWidgetTop { get; set; }
 }
 
 public static class CloseActions
